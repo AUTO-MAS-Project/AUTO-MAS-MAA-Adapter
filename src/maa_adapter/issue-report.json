@@ -11,8 +11,15 @@
         "debug/gui.bak.log",
         "debug/asst.bak.log"
       ],
-      "installationImageDirectories": ["debug/interface"],
-      "diagnosticImageDirectory": "maa-failure"
+      "installationImageDirectories": [
+        "debug/interface"
+      ],
+      "diagnosticImageDirectory": "maa-failure",
+      "displayName": "MAA",
+      "preserveInstallationPaths": true,
+      "requireInstallation": true,
+      "logOnly": true,
+      "hostHistory": "recent-failures"
     }
   ]
 }
