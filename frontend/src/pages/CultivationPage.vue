@@ -1,0 +1,76 @@
+<template>
+  <CultivationView
+    :script-id="scriptId"
+    :user-id="userId"
+    :script-name="scriptName"
+    :form-data="formData"
+    :loading="loading"
+    :leaving-page="false"
+    :editor-busy="loading"
+    :operator-catalog="cultivateOperatorCatalog"
+    :operator-options-loading="cultivateOperatorOptionsLoading"
+    :operator-options-error="cultivateOperatorOptionsError"
+    :skland-role-options="sklandRoleOptions"
+    :skland-role-loading="sklandRoleLoading"
+    :skland-role-error="sklandRoleError"
+    :load-skland-role-options="loadSklandRoleOptions"
+    :item-options="depotItemOptions"
+    :cultivate-preview="cultivatePreview"
+    :cultivate-preview-loading="cultivatePreviewLoading"
+    :cultivate-preview-error="cultivatePreviewError"
+    :load-cultivate-preview="loadCultivatePreview"
+    :import-cultivate-targets="importCultivateTargets"
+    :prepare-copilot-analysis="prepareCopilotAnalysis"
+    @save="handleFieldSave"
+    @back="panel.back()"
+  />
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { HostPluginPanelContext } from '../shared/bridge'
+import { providePanelContext } from '../shared/panelContext'
+import CultivationView from '../features/cultivation/CultivationView.vue'
+import { useCultivationState } from '../features/cultivation/useCultivationState'
+import { useDepotState } from '../features/depot/useDepotState'
+import { useMaaUserForm } from '../features/pipeline/useMaaUserForm'
+
+const props = defineProps<{ panel: HostPluginPanelContext }>()
+
+providePanelContext(props.panel)
+
+const { editor, scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(props.panel)
+const { depotItemOptions, loadDepotItemsAndInventory } = useDepotState({
+  editor,
+  scriptId,
+  userId,
+  formData,
+  handleFieldSave,
+  withEditors: false,
+})
+const {
+  cultivateOperatorCatalog,
+  cultivateOperatorOptionsLoading,
+  cultivateOperatorOptionsError,
+  sklandRoleOptions,
+  sklandRoleLoading,
+  sklandRoleError,
+  loadSklandRoleOptions,
+  cultivatePreview,
+  cultivatePreviewLoading,
+  cultivatePreviewError,
+  loadCultivatePreview,
+  importCultivateTargets,
+  prepareCopilotAnalysis,
+} = useCultivationState({
+  hostPanel: props.panel,
+  editor,
+  scriptId,
+  userId,
+  formData,
+  handleFieldSave,
+  reloadDepot: loadDepotItemsAndInventory,
+})
+
+const scriptName = computed(() => props.panel.scriptName?.value || 'MAA')
+</script>
