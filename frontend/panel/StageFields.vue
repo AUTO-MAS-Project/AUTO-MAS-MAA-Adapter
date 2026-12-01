@@ -20,35 +20,34 @@ const series = computed(() => [
 </script>
 
 <template>
-  <div class="grid">
-    <FieldInput
-      :label="t('MedicineNumb')"
-      :value="values.MedicineNumb"
-      :min="0"
-      :max="9999"
-      :readonly="readonly"
-      @change="$emit('change', 'MedicineNumb', $event)"
-    />
-    <FieldInput
-      :label="t('SeriesNumb')"
-      :value="values.SeriesNumb"
-      :options="series"
-      :readonly="readonly"
-      @change="$emit('change', 'SeriesNumb', $event)"
-    />
-    <FieldInput
-      v-for="field in stageCodes"
-      :key="field"
-      :label="t(field)"
-      :value="values[field]"
-      list="maa-stage-options"
-      :readonly="readonly"
-      @change="$emit('change', field, String($event).trim() || '-')"
-    />
-    <datalist id="maa-stage-options">
-      <option v-for="option in options" :key="option.value" :value="option.value">
-        {{ option.label }}
-      </option>
-    </datalist>
-  </div>
+  <a-row :gutter="[16, 0]">
+    <a-col :xs="24" :sm="12" :lg="8">
+      <FieldInput
+        :label="t('MedicineNumb')"
+        :value="values.MedicineNumb"
+        :min="0"
+        :max="9999"
+        :readonly="readonly"
+        @change="$emit('change', 'MedicineNumb', $event)"
+      />
+    </a-col>
+    <a-col :xs="24" :sm="12" :lg="8">
+      <FieldInput
+        :label="t('SeriesNumb')"
+        :value="values.SeriesNumb"
+        :options="series"
+        :readonly="readonly"
+        @change="$emit('change', 'SeriesNumb', $event)"
+      />
+    </a-col>
+    <a-col v-for="field in stageCodes" :key="field" :xs="24" :sm="12" :lg="8">
+      <FieldInput
+        :label="t(field)"
+        :value="values[field]"
+        :autocomplete-options="options"
+        :readonly="readonly"
+        @change="$emit('change', field, String($event).trim() || '-')"
+      />
+    </a-col>
+  </a-row>
 </template>

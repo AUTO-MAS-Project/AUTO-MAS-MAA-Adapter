@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { SwitchTile } from '@auto-mas/ui'
 import type { Option, Value } from './bridge'
 
 const props = defineProps<{
   label: string
   value: Value
   options?: Option[]
-  list?: string
+  autocompleteOptions?: Option[]
   min?: number
   max?: number
   readonly?: boolean
@@ -13,52 +15,98 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ change: [value: Value] }>()
 
-function change(event: Event) {
-  const input = event.target as HTMLInputElement
-  if (!input.validity.valid) {
-    input.reportValidity()
-    input.value = String(props.value ?? '')
+const textDraft = ref(String(props.value ?? ''))
+watch(
+  () => props.value,
+  next => {
+    textDraft.value = String(next ?? '')
+  }
+)
+
+const mergedOptions = computed(() => {
+  if (!props.options) return []
+  const current = String(props.value ?? '')
+  if (props.options.some(option => option.value === current)) return props.options
+  return [{ value: current, label: current }, ...props.options]
+})
+
+function onNumberChange(next: string | number | null) {
+  if (next === null || next === '') {
+    if (props.nullable) emit('change', null)
+    else if (props.min !== undefined) emit('change', props.min)
     return
   }
-  const value =
-    input.type === 'checkbox'
-      ? input.checked
-      : props.min !== undefined
-        ? input.value === ''
-          ? props.nullable
-            ? null
-            : props.min
-          : input.valueAsNumber
-        : input.value
-  emit('change', value)
+  const num = Number(next)
+  if (!Number.isFinite(num)) return
+  if (props.min !== undefined && num < props.min) return
+  if (props.max !== undefined && num > props.max) return
+  emit('change', num)
+}
+
+function commitText() {
+  if (textDraft.value !== String(props.value ?? '')) {
+    emit('change', textDraft.value)
+  }
+}
+
+function filterAutocomplete(input: string, option?: { value?: string; label?: string }) {
+  const query = input.trim().toLowerCase()
+  if (!query) return true
+  return (
+    String(option?.value ?? '')
+      .toLowerCase()
+      .includes(query) ||
+    String(option?.label ?? '')
+      .toLowerCase()
+      .includes(query)
+  )
 }
 </script>
 
 <template>
-  <label v-if="typeof value === 'boolean'" class="switch-tile">
-    <input type="checkbox" :checked="value" :disabled="readonly" @change="change" />
-    {{ label }}
-  </label>
-  <label v-else>
-    {{ label }}
-    <select v-if="options" :value="value" :disabled="readonly" @change="change">
-      <option v-if="!options.some(option => option.value === value)" :value="value">
-        {{ value }}
-      </option>
-      <option v-for="option in options" :key="option.value" :value="option.value">
-        {{ option.label }}
-      </option>
-    </select>
-    <input
-      v-else
-      :value="value"
-      :list="list"
-      :type="min === undefined ? 'text' : 'number'"
+  <SwitchTile
+    v-if="typeof value === 'boolean'"
+    :title="label"
+    :checked="value"
+    :disabled="readonly"
+    @update:checked="(checked: boolean) => emit('change', checked)"
+  />
+  <a-form-item v-else :label="label">
+    <a-select
+      v-if="options"
+      size="large"
+      :value="String(value ?? '')"
+      :options="mergedOptions"
+      :disabled="readonly"
+      @change="(val: unknown) => emit('change', String(val ?? ''))"
+    />
+    <a-input-number
+      v-else-if="min !== undefined"
+      size="large"
+      class="maa-number-full"
+      :value="typeof value === 'number' ? value : null"
       :min="min"
       :max="max"
-      :readonly="readonly"
-      :required="min !== undefined && !nullable"
-      @change="change"
+      :disabled="readonly"
+      @change="onNumberChange"
     />
-  </label>
+    <a-auto-complete
+      v-else-if="autocompleteOptions"
+      v-model:value="textDraft"
+      size="large"
+      :options="autocompleteOptions"
+      :disabled="readonly"
+      :filter-option="filterAutocomplete"
+      @select="(val: unknown) => emit('change', String(val ?? ''))"
+      @blur="commitText"
+    />
+    <a-input
+      v-else
+      v-model:value="textDraft"
+      size="large"
+      :disabled="readonly"
+      @blur="commitText"
+      @press-enter="commitText"
+    />
+  </a-form-item>
 </template>

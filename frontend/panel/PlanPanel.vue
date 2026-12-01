@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
+import { SaveOutlined, SwapOutlined } from '@ant-design/icons-vue'
+import { SectionCard } from '@auto-mas/ui'
 import FieldInput from './FieldInput.vue'
 import StageFields from './StageFields.vue'
-import type { Editor } from './bridge'
+import { usePanel, type HostPluginPanelContext } from './bridge'
 import { labelWeekday, stageCodes, useStageOptions, weekdays } from './stage'
 
-const props = defineProps<{ editor: Editor }>()
-const { config, state, t, update } = props.editor
-const info = computed(() => config.value.Info)
+const props = defineProps<{ panel: HostPluginPanelContext }>()
+const editor = usePanel(props.panel)
+const { config, locale, disabled, saving, changes, error, fieldErrors, t, update } = editor
+
+const info = computed(() => config.value.Info ?? {})
 const groups = computed(() => {
   if (info.value.Mode === 'Weekly') return weekdays
   if (info.value.Mode === 'Rotate') {
-    return Array.from({ length: Number(info.value.RotateDays) }, (_, index) => `Day${index + 1}`)
+    return Array.from({ length: Number(info.value.RotateDays || 1) }, (_, index) => `Day${index + 1}`)
   }
   return ['ALL']
 })
@@ -19,23 +23,26 @@ const modes = computed(() => ['ALL', 'Weekly', 'Rotate'].map(value => ({ value, 
 const group = ref('ALL')
 const customStage = ref('')
 const replacementStage = ref('')
+
 watchEffect(() => {
   if (!groups.value.includes(group.value)) group.value = groups.value[0]
 })
 
 const options = useStageOptions(
-  props.editor,
+  editor,
   () => (weekdays.includes(group.value) ? group.value : 'ALL'),
   () => 'Official'
 )
+
 const groupLabel = (value: string) => {
   if (value === 'ALL') return t('ALL')
-  if (weekdays.includes(value)) return labelWeekday(value, state.value!.locale)
+  if (weekdays.includes(value)) return labelWeekday(value, locale.value)
   return `${t('day')} ${value.slice(3)}`
 }
 
 function renameStage() {
   const oldStage = customStage.value.trim()
+  if (!oldStage) return
   const nextStage = replacementStage.value.trim() || '-'
   for (const [day, values] of Object.entries(config.value)) {
     const fields = stageCodes.filter(field => values[field] === oldStage)
@@ -47,45 +54,111 @@ function renameStage() {
 </script>
 
 <template>
-  <section class="card stack">
-    <h2>{{ t('plan') }}</h2>
-    <div class="grid">
-      <FieldInput
-        :label="t('mode')"
-        :options="modes"
-        :value="info.Mode"
-        @change="update('Info', { Mode: $event })"
-      />
-      <FieldInput
-        v-if="info.Mode === 'Rotate'"
-        :label="t('cycle')"
-        :value="info.RotateDays"
-        :min="1"
-        :max="31"
-        @change="update('Info', { RotateDays: $event })"
-      />
-      <label v-if="groups.length > 1">
-        {{ t('day') }}
-        <select v-model="group">
-          <option v-for="day in groups" :key="day" :value="day">{{ groupLabel(day) }}</option>
-        </select>
-      </label>
-    </div>
-    <StageFields
-      :values="config[group]"
-      :options="options"
-      :t="t"
-      @change="(field, value) => update(group, { [field]: value })"
+  <a-form layout="vertical" class="maa-panel">
+    <a-alert
+      v-if="error"
+      type="error"
+      show-icon
+      closable
+      :message="error"
+      @close="error = ''"
     />
-    <details>
-      <summary>{{ t('replaceStage') }}</summary>
-      <div class="toolbar">
-        <input v-model="customStage" :aria-label="t('fromStage')" :placeholder="t('fromStage')" />
-        <input v-model="replacementStage" :aria-label="t('toStage')" :placeholder="t('toStage')" />
-        <button type="button" :disabled="!customStage.trim()" @click="renameStage">
-          {{ t('apply') }}
-        </button>
+
+    <div v-if="Object.keys(fieldErrors).length" class="maa-field-errors">
+      <a-alert
+        v-for="(message, key) in fieldErrors"
+        :key="key"
+        type="error"
+        show-icon
+        :message="message"
+      />
+    </div>
+
+    <SectionCard variant="plain" :title="t('plan')">
+      <template #actions>
+        <a-button
+          v-if="changes.size"
+          type="primary"
+          :loading="saving"
+          :disabled="disabled"
+          @click="editor.save()"
+        >
+          <template #icon><SaveOutlined /></template>
+          {{ t('save') }}
+        </a-button>
+      </template>
+
+      <div class="maa-stack">
+        <a-row :gutter="[16, 0]">
+          <a-col :xs="24" :md="12">
+            <FieldInput
+              :label="t('mode')"
+              :options="modes"
+              :value="info.Mode ?? 'ALL'"
+              :readonly="disabled"
+              @change="update('Info', { Mode: $event })"
+            />
+          </a-col>
+          <a-col v-if="info.Mode === 'Rotate'" :xs="24" :md="12">
+            <FieldInput
+              :label="t('cycle')"
+              :value="info.RotateDays ?? 1"
+              :min="1"
+              :max="31"
+              :readonly="disabled"
+              @change="update('Info', { RotateDays: $event })"
+            />
+          </a-col>
+        </a-row>
+
+        <a-tabs v-if="groups.length > 1" v-model:activeKey="group" size="small">
+          <a-tab-pane v-for="day in groups" :key="day" :tab="groupLabel(day)" />
+        </a-tabs>
+
+        <StageFields
+          v-if="config[group]"
+          :values="config[group]"
+          :options="options"
+          :readonly="disabled"
+          :t="t"
+          @change="(field, value) => update(group, { [field]: value })"
+        />
+
+        <a-collapse class="maa-collapse">
+          <a-collapse-panel key="replace" :header="t('replaceStage')">
+            <a-row :gutter="[12, 12]" align="middle">
+              <a-col :xs="24" :sm="9">
+                <a-input
+                  v-model:value="customStage"
+                  size="large"
+                  :placeholder="t('fromStage')"
+                  :disabled="disabled"
+                />
+              </a-col>
+              <a-col :xs="24" :sm="9">
+                <a-input
+                  v-model:value="replacementStage"
+                  size="large"
+                  :placeholder="t('toStage')"
+                  :disabled="disabled"
+                />
+              </a-col>
+              <a-col :xs="24" :sm="6">
+                <a-button
+                  type="primary"
+                  size="large"
+                  block
+                  :disabled="disabled || !customStage.trim()"
+                  @click="renameStage"
+                >
+                  <template #icon><SwapOutlined /></template>
+                  {{ t('apply') }}
+                </a-button>
+              </a-col>
+            </a-row>
+          </a-collapse-panel>
+        </a-collapse>
       </div>
-    </details>
-  </section>
+    </SectionCard>
+  </a-form>
 </template>

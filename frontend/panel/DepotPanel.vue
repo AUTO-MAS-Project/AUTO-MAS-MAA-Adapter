@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  DeleteOutlined,
+  ImportOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons-vue'
+import { NoData } from '@auto-mas/ui'
 import FieldInput from './FieldInput.vue'
 import type { Editor, Option } from './bridge'
 import { DEPOT_MAINTAIN_PRESETS, type DepotMaintainPresetKey } from '../user/depotMaintainPresets'
@@ -18,15 +27,16 @@ import {
 
 type Activity = { Value: string; Drop: string; DropName: string; Display: string }
 type Overview = { Activity: Activity[]; ActivityTemplate: ('material' | 'orundum')[] }
+
 const props = defineProps<{ editor: Editor; server: string; eventMode?: boolean }>()
-const { config, target, t, request, update, report } = props.editor
-const task = computed(() => config.value.Task)
+const { config, target, disabled, t, request, update, report } = props.editor
+const task = computed(() => config.value.Task ?? {})
 const field = props.eventMode ? 'EventDepotMaintainPlans' : 'DepotMaintainPlans'
 const quotas = props.eventMode
   ? ['EventDepotMaintainMedicineNumb', 'EventDepotMaintainStoneNumb']
   : ['DepotMaintainMedicineNumb', 'DepotMaintainStoneNumb']
-const script = { scriptId: target.value!.scriptId }
-const userId = target.value!.userId
+const script = { scriptId: target.value.scriptId! }
+const userId = target.value.userId!
 const materials = ref<Option[]>([])
 const inventory = ref<Record<string, string>>({})
 const recognizedAt = ref('')
@@ -34,6 +44,7 @@ const stageOptions = ref<Record<string, Option[]>>({})
 const activity = ref<Overview>()
 const loading = ref(false)
 const preset = ref<DepotMaintainPresetKey>('all')
+const isLocked = computed(() => disabled.value || loading.value)
 
 let candidateBatch: Promise<void> | undefined
 const pending = new Set<string>()
@@ -59,7 +70,7 @@ async function loadCandidates(itemId: string) {
 }
 
 const depot = useDepotMaintainPlanEditor({
-  getSavedPlans: () => String(task.value[field]),
+  getSavedPlans: () => String(task.value[field] ?? ''),
   savePlans: value => {
     void update('Task', { [field]: value })
   },
@@ -70,6 +81,14 @@ const depot = useDepotMaintainPlanEditor({
 })
 const { plans } = depot
 onScopeDispose(depot.dispose)
+
+const presetOptions = computed(() => [
+  { value: 'all', label: t('preset-all') },
+  ...DEPOT_MAINTAIN_PRESETS.map(choice => ({
+    value: choice.key,
+    label: t(`preset-${choice.key}`),
+  })),
+])
 
 const allPlan = computed(() => plans.value.find(plan => plan.StageType === 'all'))
 const activityRows = computed(() => {
@@ -100,19 +119,35 @@ const activityRows = computed(() => {
         type === 'orundum'
           ? (override?.OrundumDropCount ?? override?.DropCount ?? fallback)
           : (override?.DropCount ?? fallback)
-      return { StageType, StageIndex, DropCount, Skip: override?.Skip, stage: list[index] }
+      const rowKey = eventDepotPlanIdentity({ StageType, StageIndex, DropCount })
+      return { rowKey, StageType, StageIndex, DropCount, Skip: override?.Skip, stage: list[index] }
     })
   })
 })
 
+const eventColumns = computed(() => [
+  { title: t('Stage'), key: 'stage' },
+  { title: t('enabled'), key: 'enabled', width: 90 },
+  { title: t('inventory'), key: 'inventory', width: 100 },
+  { title: t('targetCount'), key: 'targetCount', width: 140 },
+])
+
+const depotColumns = computed(() => [
+  { title: t('item'), key: 'item', width: 180 },
+  { title: t('Stage'), key: 'stage', width: 160 },
+  { title: t('inventory'), key: 'inventory', width: 90 },
+  { title: t('targetCount'), key: 'targetCount', width: 130 },
+  { title: t('actions'), key: 'actions', width: 150 },
+])
+
 function updateEvent(
   row: EventDepotMaintainPlan,
-  field: 'DropCount' | 'Skip',
+  targetField: 'DropCount' | 'Skip',
   value: number | boolean
 ) {
   const { StageType, StageIndex, DropCount } = row
   const plan = depot.ensureEventPlan({ StageType, StageIndex, DropCount })
-  if (field === 'Skip') {
+  if (targetField === 'Skip') {
     if (value) plan.Skip = true
     else delete plan.Skip
   } else if (StageType === 'orundum') {
@@ -123,27 +158,30 @@ function updateEvent(
   depot.savePlans()
 }
 
-function updateDefault(field: 'DropCount' | 'OrundumDropCount', value: number) {
+function updateDefault(targetField: 'DropCount' | 'OrundumDropCount', value: number) {
   const plan = depot.ensureEventPlan(getEventDepotPresets()[0])
-  plan[field] = value
+  plan[targetField] = value
   depot.savePlans()
 }
 
-function updateStock(event: Event, previous: number, save: (value: number) => void) {
-  const input = event.target as HTMLInputElement
-  if (!input.validity.valid) {
-    input.reportValidity()
-    input.value = String(previous)
-    return
-  }
-  save(input.valueAsNumber)
+function updateDepotCount(value: string | number | null, plan: DepotMaintainPlanRow) {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num < 0) return
+  plan.DropCount = num
+  depot.savePlans()
 }
 
-function updateDepotCount(event: Event, plan: DepotMaintainPlanRow) {
-  updateStock(event, plan.DropCount, value => {
-    plan.DropCount = value
-    depot.savePlans()
-  })
+function filterAutocomplete(input: string, option?: { value?: string; label?: string }) {
+  const query = input.trim().toLowerCase()
+  if (!query) return true
+  return (
+    String(option?.value ?? '')
+      .toLowerCase()
+      .includes(query) ||
+    String(option?.label ?? '')
+      .toLowerCase()
+      .includes(query)
+  )
 }
 
 async function run(operation: () => Promise<unknown>) {
@@ -179,6 +217,7 @@ async function load(refresh = false) {
       : Promise.resolve(),
   ])
 }
+
 onMounted(() => {
   void run(load)
 })
@@ -191,171 +230,192 @@ watch(
 </script>
 
 <template>
-  <div class="stack">
-    <div class="grid">
-      <FieldInput
-        v-for="quota in quotas"
-        :key="quota"
-        :label="t(quota)"
-        :value="task[quota]"
-        :min="0"
-        :max="9999"
-        nullable
-        @change="update('Task', { [quota]: $event })"
-      />
-    </div>
-    <p class="hint">{{ t('quotaHint') }}</p>
-    <div class="toolbar">
-      <button type="button" :disabled="loading" @click="run(() => load(true))">
+  <div class="maa-stack">
+    <a-row :gutter="[16, 0]">
+      <a-col v-for="quota in quotas" :key="quota" :xs="24" :sm="12">
+        <FieldInput
+          :label="t(quota)"
+          :value="task[quota] ?? null"
+          :min="0"
+          :max="9999"
+          :readonly="isLocked"
+          nullable
+          @change="update('Task', { [quota]: $event })"
+        />
+      </a-col>
+    </a-row>
+    <p class="maa-hint">{{ t('quotaHint') }}</p>
+
+    <a-space wrap>
+      <a-button :disabled="isLocked" :loading="loading" @click="run(() => load(true))">
+        <template #icon><ReloadOutlined /></template>
         {{ t('refresh') }}
-      </button>
-      <span v-if="recognizedAt" class="hint">{{ t('inventory') }} · {{ recognizedAt }}</span>
-    </div>
+      </a-button>
+      <a-tag v-if="recognizedAt" color="default">{{ t('inventory') }} · {{ recognizedAt }}</a-tag>
+    </a-space>
+
     <template v-if="eventMode">
-      <div class="grid">
-        <FieldInput
-          :label="t('eventDefault')"
-          :value="allPlan?.DropCount ?? 999"
-          :min="0"
-          @change="updateDefault('DropCount', Number($event))"
-        />
-        <FieldInput
-          :label="t('orundumDefault')"
-          :value="allPlan?.OrundumDropCount ?? 9999"
-          :min="0"
-          @change="updateDefault('OrundumDropCount', Number($event))"
-        />
-      </div>
-      <div v-if="activityRows.length" class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{{ t('Stage') }}</th>
-              <th>{{ t('enabled') }}</th>
-              <th>{{ t('inventory') }}</th>
-              <th>{{ t('targetCount') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in activityRows" :key="eventDepotPlanIdentity(row)">
-              <th scope="row">
-                {{ row.stage?.Display || t(row.StageType) + ' ' + row.StageIndex }}
-              </th>
-              <td>
-                <input
-                  type="checkbox"
-                  :checked="!row.Skip"
-                  :aria-label="t('enabled')"
-                  @change="updateEvent(row, 'Skip', !($event.target as HTMLInputElement).checked)"
-                />
-              </td>
-              <td>{{ row.stage ? (inventory[eventDepotItemId(row.stage)] ?? '–') : '–' }}</td>
-              <td>
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  :aria-label="t('targetCount')"
-                  :value="row.DropCount"
-                  @change="
-                    updateStock($event, row.DropCount, value =>
-                      updateEvent(row, 'DropCount', value)
-                    )
-                  "
-                />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p v-else class="hint">{{ t('noActivity') }}</p>
+      <a-row :gutter="[16, 0]">
+        <a-col :xs="24" :sm="12">
+          <FieldInput
+            :label="t('eventDefault')"
+            :value="allPlan?.DropCount ?? 999"
+            :min="0"
+            :readonly="isLocked"
+            @change="updateDefault('DropCount', Number($event))"
+          />
+        </a-col>
+        <a-col :xs="24" :sm="12">
+          <FieldInput
+            :label="t('orundumDefault')"
+            :value="allPlan?.OrundumDropCount ?? 9999"
+            :min="0"
+            :readonly="isLocked"
+            @change="updateDefault('OrundumDropCount', Number($event))"
+          />
+        </a-col>
+      </a-row>
+
+      <a-table
+        v-if="activityRows.length"
+        size="small"
+        :data-source="activityRows"
+        :columns="eventColumns"
+        row-key="rowKey"
+        :pagination="false"
+        :scroll="{ x: 520 }"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'stage'">
+            {{ record.stage?.Display || `${t(record.StageType)} ${record.StageIndex}` }}
+          </template>
+          <template v-else-if="column.key === 'enabled'">
+            <a-switch
+              size="small"
+              :checked="!record.Skip"
+              :disabled="isLocked"
+              @change="(checked: unknown) => updateEvent(record, 'Skip', !checked)"
+            />
+          </template>
+          <template v-else-if="column.key === 'inventory'">
+            {{ record.stage ? (inventory[eventDepotItemId(record.stage)] ?? '–') : '–' }}
+          </template>
+          <template v-else-if="column.key === 'targetCount'">
+            <a-input-number
+              class="maa-table-cell-input"
+              :min="0"
+              :value="record.DropCount"
+              :disabled="isLocked"
+              @change="
+                (val: string | number | null) => {
+                  const num = Number(val)
+                  if (Number.isFinite(num) && num >= 0) updateEvent(record, 'DropCount', num)
+                }
+              "
+            />
+          </template>
+        </template>
+      </a-table>
+      <NoData v-else :description="t('noActivity')" />
     </template>
+
     <template v-else>
-      <div class="toolbar">
-        <button type="button" @click="depot.addPlan">{{ t('add') }}</button>
-        <select v-model="preset" :aria-label="t('preset')">
-          <option value="all">{{ t('preset-all') }}</option>
-          <option v-for="choice in DEPOT_MAINTAIN_PRESETS" :key="choice.key" :value="choice.key">
-            {{ t(`preset-${choice.key}`) }}
-          </option>
-        </select>
-        <button type="button" :disabled="loading" @click="run(() => depot.importPreset(preset))">
+      <a-space wrap>
+        <a-button type="primary" :disabled="isLocked" @click="depot.addPlan">
+          <template #icon><PlusOutlined /></template>
+          {{ t('add') }}
+        </a-button>
+        <a-select
+          v-model:value="preset"
+          style="min-width: 180px"
+          :options="presetOptions"
+          :disabled="isLocked"
+        />
+        <a-button
+          :disabled="isLocked"
+          :loading="loading"
+          @click="run(() => depot.importPreset(preset))"
+        >
+          <template #icon><ImportOutlined /></template>
           {{ t('import') }}
-        </button>
-      </div>
-      <datalist id="maa-depot-items">
-        <option v-for="item in materials" :key="item.value" :value="item.value">
-          {{ item.label }}
-        </option>
-      </datalist>
-      <datalist v-for="(options, id) in stageOptions" :id="`maa-depot-${id}`" :key="id">
-        <option v-for="stage in options" :key="stage.value" :value="stage.value">
-          {{ stage.label }}
-        </option>
-      </datalist>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{{ t('item') }}</th>
-              <th>{{ t('Stage') }}</th>
-              <th>{{ t('inventory') }}</th>
-              <th>{{ t('targetCount') }}</th>
-              <th>{{ t('actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(plan, index) in plans" :key="plan.key">
-              <td>
-                <input
-                  v-model="plan.DropId"
-                  list="maa-depot-items"
-                  :aria-label="t('item')"
-                  @change="depot.onItemChange(plan)"
-                />
-              </td>
-              <td>
-                <input
-                  v-model="plan.Stage"
-                  :list="`maa-depot-${plan.DropId}`"
-                  :aria-label="t('Stage')"
-                  @change="depot.onStageChange(plan)"
-                />
-              </td>
-              <td>{{ inventory[plan.DropId] ?? '–' }}</td>
-              <td>
-                <input
-                  :value="plan.DropCount"
-                  type="number"
-                  min="0"
-                  required
-                  :aria-label="t('targetCount')"
-                  @change="updateDepotCount($event, plan)"
-                />
-              </td>
-              <td class="toolbar">
-                <button
-                  type="button"
-                  :aria-label="t('moveUp')"
-                  :disabled="index === 0 || loading"
+        </a-button>
+      </a-space>
+
+      <a-table
+        size="small"
+        :data-source="plans"
+        :columns="depotColumns"
+        row-key="key"
+        :pagination="false"
+        :scroll="{ x: 640 }"
+      >
+        <template #bodyCell="{ column, record, index }">
+          <template v-if="column.key === 'item'">
+            <a-auto-complete
+              v-model:value="record.DropId"
+              class="maa-table-cell-input"
+              :options="materials"
+              :filter-option="filterAutocomplete"
+              :disabled="isLocked"
+              @select="() => depot.onItemChange(record)"
+              @blur="() => depot.onItemChange(record)"
+            />
+          </template>
+          <template v-else-if="column.key === 'stage'">
+            <a-auto-complete
+              v-model:value="record.Stage"
+              class="maa-table-cell-input"
+              :options="stageOptions[record.DropId] ?? []"
+              :filter-option="filterAutocomplete"
+              :disabled="isLocked"
+              @select="() => depot.onStageChange(record)"
+              @blur="() => depot.onStageChange(record)"
+            />
+          </template>
+          <template v-else-if="column.key === 'inventory'">
+            {{ inventory[record.DropId] ?? '–' }}
+          </template>
+          <template v-else-if="column.key === 'targetCount'">
+            <a-input-number
+              class="maa-table-cell-input"
+              :min="0"
+              :value="record.DropCount"
+              :disabled="isLocked"
+              @change="(val: string | number | null) => updateDepotCount(val, record)"
+            />
+          </template>
+          <template v-else-if="column.key === 'actions'">
+            <a-space size="small">
+              <a-tooltip :title="t('moveUp')">
+                <a-button
+                  size="small"
+                  :disabled="isLocked || index === 0"
                   @click="depot.moveRow(index, -1)"
                 >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  :aria-label="t('moveDown')"
-                  :disabled="index === plans.length - 1 || loading"
+                  <template #icon><ArrowUpOutlined /></template>
+                </a-button>
+              </a-tooltip>
+              <a-tooltip :title="t('moveDown')">
+                <a-button
+                  size="small"
+                  :disabled="isLocked || index === plans.length - 1"
                   @click="depot.moveRow(index, 1)"
                 >
-                  ↓
-                </button>
-                <button type="button" @click="depot.removePlan(plan.key)">{{ t('remove') }}</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                  <template #icon><ArrowDownOutlined /></template>
+                </a-button>
+              </a-tooltip>
+              <a-button
+                size="small"
+                danger
+                :disabled="isLocked"
+                @click="depot.removePlan(record.key)"
+              >
+                <template #icon><DeleteOutlined /></template>
+              </a-button>
+            </a-space>
+          </template>
+        </template>
+      </a-table>
     </template>
   </div>
 </template>
