@@ -11,6 +11,7 @@ from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigEntry,
     ConfigGroup,
+    DeclarativeBlock,
     FieldChangeEvent,
     UiVisibility,
     Virtual,
@@ -21,6 +22,7 @@ from auto_mas_core.host.config import (
     ref,
     tz,
     ui,
+    ui_visibility,
     virtual_field,
 )
 from auto_mas_core.host.config_types import (
@@ -57,10 +59,13 @@ from maa_adapter.constants import (
 class MaaUserConfig(UserEntry):
     "MAA账号配置"
 
-    ui_native_session = "config"
+    @ui_visibility("action.edit_native")
+    def _edit_native_visibility(self) -> UiVisibility:
+        return self.native_config_visibility()
+
     ui_blocks = (
         HostBlock("config_restore"),
-        HostBlock("native_session"),
+        DeclarativeBlock(("action",)),
         DeclarativeBlock(("Info",)),
         PluginBlock(page_id="user", fallback_groups=("Stage", "Task")),
         DeclarativeBlock(("Notify",)),
