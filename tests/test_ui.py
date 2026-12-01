@@ -21,7 +21,6 @@ from app.config import ConfigCollection, config_manager
 from app.core import Config, Plugin
 from app.core.i18n import I18nManager
 from app.models.config import PluginRecord, PluginRegistryCollection
-from app.models.schema import DeclarativeBlockOut, HostBlockOut, PluginBlockOut
 from app.plugin.calls import CallGate
 from app.plugin.frontend import MountedFrontend
 from app.plugin.http import HttpRegistry
@@ -48,14 +47,18 @@ async def mount_frontend(monkeypatch, *routers):
 
     gate = CallGate()
     monkeypatch.setitem(Plugin._calls, record.uid, gate)
-    frontend = MountedFrontend.load(
-        PACKAGE, NAME, "MAA", "MaaPlanConfig", gate, block_pages={"user"}
-    )
+    frontend = MountedFrontend.load(PACKAGE, NAME, "MAA", "MaaPlanConfig", gate)
     assert frontend is not None
     assert frontend.diagnostics == []
-    assert frontend.block_pages == {"user"}
-    assert [(item.surface, item.planType, item.page) for item in frontend.bindings] == [
-        ("plan", "MaaPlanConfig", "plan")
+    assert frontend.block_pages == frozenset()
+    assert [
+        (item.surface, item.scriptType, item.planType, item.page)
+        for item in frontend.bindings
+    ] == [
+        ("script", "MAA", None, "script"),
+        ("user", "MAA", None, "user"),
+        ("extra", "MAA", None, "cultivation"),
+        ("plan", None, "MaaPlanConfig", "plan"),
     ]
     app = FastAPI()
     app.include_router(plugin_router)
@@ -75,7 +78,7 @@ async def test_built_panels_served_for_native_mount(monkeypatch):
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
-        for page in ("user", "plan"):
+        for page in ("script", "user", "cultivation", "plan"):
             page_info = frontend.pages[page]["web"]
             assert page_info.panelApi == 2
             assert page_info.entry == f"{page}.js"
@@ -99,6 +102,8 @@ async def test_built_panels_served_for_native_mount(monkeypatch):
         messages, _ = await manager.get_messages(locale)
         labels = messages["plugins"][NAME]["panel"]["editor"]
         assert labels["IfCultivate"] and labels["pipeline"] and labels["plan"]
+        ui_labels = messages["plugins"][NAME]["ui"]
+        assert ui_labels["core"]["maaCopilot"]["pageTitle"]
 
 
 @pytest.mark.asyncio
@@ -117,28 +122,21 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
     await Adapter().pre_enable()
     script_uid, script = await Config.add_script("MAA")
     script_id = str(script_uid)
-    assert config_editor_context(script).blocks == [
-        DeclarativeBlockOut(groups=["Info"]),
-        HostBlockOut(name="game_binding"),
-        DeclarativeBlockOut(groups=["Run", "Update"]),
-    ]
+    script_ui = config_editor_context(script)
+    assert script_ui.blocks is None
+    assert script_ui.frontendSurfaces["script"] == frontend.surface_mount(
+        name=NAME, page="script"
+    )
 
     user_uid, user = await Config.add_user(script_id)
     user_id = str(user_uid)
     _, documents = await Config.get_user(script_id, user_id)
     ui = config_editor_context(user)
-    assert ui.blocks == [
-        HostBlockOut(name="config_restore"),
-        HostBlockOut(name="native_session"),
-        DeclarativeBlockOut(groups=["Info"]),
-        PluginBlockOut(
-            pageId="user",
-            fallbackGroups=["Stage", "Task"],
-            mount=frontend.surface_mount(name=NAME, page="user"),
-        ),
-        DeclarativeBlockOut(groups=["Notify"]),
-        HostBlockOut(name="webhooks"),
-    ]
+    assert ui.blocks is None
+    assert ui.frontendSurfaces["user"] == frontend.surface_mount(name=NAME, page="user")
+    assert ui.extraPages["cultivation"] == frontend.surface_mount(
+        name=NAME, page="cultivation"
+    )
     assert [(pool.key, pool.kind) for pool in ui.backupTargets] == [
         ("mas", "user"),
         ("native", "script"),
@@ -233,8 +231,12 @@ def test_wheel_contains_ui_and_locales(monkeypatch):
                     f"{NAME}/ui/{entry}"
                     for entry in (
                         "manifest.json",
+                        "script.js",
+                        "script.css",
                         "user.js",
                         "user.css",
+                        "cultivation.js",
+                        "cultivation.css",
                         "plan.js",
                         "plan.css",
                     )
