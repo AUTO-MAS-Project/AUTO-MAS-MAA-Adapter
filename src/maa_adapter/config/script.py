@@ -3,7 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Annotated, ClassVar, Literal
 
-from auto_mas_core import DeclarativeBlock, HostBlock, ScriptEntry
+from auto_mas_core import ScriptEntry
 from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigGroup,
@@ -27,12 +27,6 @@ from maa_adapter.config.user import MaaUserConfig
 
 class MaaConfig(ScriptEntry):
     "MAA配置"
-
-    ui_blocks = (
-        DeclarativeBlock(("Info",)),
-        HostBlock("game_binding"),
-        DeclarativeBlock(("Run", "Update")),
-    )
 
     related_config: ClassVar = {}
 

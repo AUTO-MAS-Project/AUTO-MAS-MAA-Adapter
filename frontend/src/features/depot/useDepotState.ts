@@ -1,0 +1,121 @@
+import { onMounted, onScopeDispose, ref, type ComputedRef } from 'vue'
+import type { Editor } from '../../shared/bridge'
+import type { SelectOption } from '../../shared/types'
+import { useDepotMaintainPlanEditor } from './useDepotMaintainPlanEditor'
+
+export function useDepotState(options: {
+  editor: Editor
+  scriptId: ComputedRef<string>
+  userId: ComputedRef<string>
+  formData: any
+  handleFieldSave: (key: string, value: any) => Promise<void>
+  withEditors?: boolean
+}) {
+  const { editor, scriptId, userId, formData, handleFieldSave, withEditors = true } = options
+  const { request, disabled } = editor
+
+  const depotItemOptions = ref<SelectOption[]>([])
+  const depotItemOptionsLoading = ref(false)
+  const depotItemOptionsError = ref('')
+  const depotInventory = ref<Record<string, number>>({})
+  const depotInventoryTime = ref('')
+  const depotStageCandidates = ref<Record<string, SelectOption[]>>({})
+  const depotStageCandidatesLoading = ref<string[]>([])
+
+  const loadDepotItemsAndInventory = async () => {
+    if (!scriptId.value) return
+    depotItemOptionsLoading.value = true
+    depotItemOptionsError.value = ''
+    try {
+      const [itemsRes, invRes] = await Promise.all([
+        request<{ data: SelectOption[] }>('POST', '/maa/depot/items', { scriptId: scriptId.value }),
+        userId.value
+          ? request<{ data: Array<{ value: string; label: string }>; recognizedAt?: string | null }>(
+              'POST',
+              '/maa/depot/inventory',
+              { script: { scriptId: scriptId.value }, userId: userId.value }
+            )
+          : Promise.resolve({ data: [], recognizedAt: '' }),
+      ])
+      depotItemOptions.value = itemsRes.data ?? []
+      depotInventory.value = Object.fromEntries(
+        (invRes.data ?? []).map(item => [item.value, Number(item.label) || 0])
+      )
+      depotInventoryTime.value = invRes.recognizedAt ?? ''
+    } catch (e) {
+      depotItemOptionsError.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      depotItemOptionsLoading.value = false
+    }
+  }
+
+  let candidateBatchPromise: Promise<void> | undefined
+  const pendingCandidateIds = new Set<string>()
+  const loadDepotStageCandidates = async (itemId: string) => {
+    if (!itemId || !scriptId.value || depotStageCandidates.value[itemId]) return
+    pendingCandidateIds.add(itemId)
+    if (!depotStageCandidatesLoading.value.includes(itemId)) {
+      depotStageCandidatesLoading.value = [...depotStageCandidatesLoading.value, itemId]
+    }
+    candidateBatchPromise ??= Promise.resolve().then(async () => {
+      const itemIds = [...pendingCandidateIds]
+      pendingCandidateIds.clear()
+      candidateBatchPromise = undefined
+      try {
+        const res = await request<{ data: Record<string, SelectOption[]> }>(
+          'POST',
+          '/maa/depot/stage/candidates/batch',
+          { script: { scriptId: scriptId.value }, itemIds }
+        )
+        depotStageCandidates.value = { ...depotStageCandidates.value, ...(res.data ?? {}) }
+      } finally {
+        depotStageCandidatesLoading.value = depotStageCandidatesLoading.value.filter(
+          id => !itemIds.includes(id)
+        )
+      }
+    })
+    await candidateBatchPromise
+  }
+
+  const depotPlanEditor = withEditors
+    ? useDepotMaintainPlanEditor({
+        getSavedPlans: () => String(formData.Task.DepotMaintainPlans ?? '[]'),
+        savePlans: value => void handleFieldSave('Task.DepotMaintainPlans', value),
+        loadStageCandidates: loadDepotStageCandidates,
+        getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
+        isLoading: () => disabled.value,
+        eventMode: false,
+      })
+    : undefined
+  const eventDepotPlanEditor = withEditors
+    ? useDepotMaintainPlanEditor({
+        getSavedPlans: () => String(formData.Task.EventDepotMaintainPlans ?? '[]'),
+        savePlans: value => void handleFieldSave('Task.EventDepotMaintainPlans', value),
+        loadStageCandidates: loadDepotStageCandidates,
+        getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
+        isLoading: () => disabled.value,
+        eventMode: true,
+      })
+    : undefined
+
+  onScopeDispose(() => {
+    depotPlanEditor?.dispose()
+    eventDepotPlanEditor?.dispose()
+  })
+  onMounted(() => {
+    void loadDepotItemsAndInventory()
+  })
+
+  return {
+    depotItemOptions,
+    depotItemOptionsLoading,
+    depotItemOptionsError,
+    depotInventory,
+    depotInventoryTime,
+    depotStageCandidates,
+    depotStageCandidatesLoading,
+    depotPlanEditor,
+    eventDepotPlanEditor,
+    loadDepotItemsAndInventory,
+  }
+}
