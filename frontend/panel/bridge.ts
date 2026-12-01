@@ -1,110 +1,129 @@
-import { computed, ref, shallowReactive } from 'vue'
-import { messageKeys } from './messages'
+import { computed, onScopeDispose, ref, shallowReactive, type ComputedRef } from 'vue'
+import locale from '../../src/maa_adapter/i18n/zh_CN.json'
 
 export type Value = string | number | boolean | null
 export type Fields = Record<string, Value>
-type Config = Record<string, Fields>
+export type Config = Record<string, Fields>
 export type Option = { label: string; value: string }
-type Change = { group: string; field: string; value: Value }
-type Target = { scriptId: string; userId: string; planId: string }
-type State = {
-  locale: string
-  i18nRevision: number
-  locked: boolean
-  busy: boolean
-  fieldErrors?: Record<string, string>
+export type Change = { group: string; field: string; value: Value }
+export type Target = {
+  kind: 'script' | 'setup' | 'user' | 'plan' | 'settings' | 'notification' | 'tools'
+  scriptId: string | null
+  userId: string | null
+  planId: string | null
+  configUid: string
 }
-type Snapshot = { config: Config }
-type PickedPath = { path?: string | null; cancelled?: boolean }
-type Reply<T> = { ok: boolean; status: number; data: T }
-type Envelope = { code?: number; message?: string; detail?: string }
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
+type Reply<T> = {
+  ok: boolean
+  status: number
+  data: T & { code?: number; message?: string; detail?: string }
+}
 
-declare function connectPanel(): {
-  getContext(): Promise<State & Snapshot & { target: Target }>
-  translate(keys: string[]): Promise<{ locale: string; messages: Record<string, string> }>
-  request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Reply<T & Envelope>>
-  saveConfig(
+export interface HostPluginPanelContext {
+  readonly target: Target
+  readonly surface: Target['kind']
+  readonly locale: ComputedRef<string>
+  readonly locked: ComputedRef<boolean>
+  readonly busy: ComputedRef<boolean>
+  readonly values: ComputedRef<Config>
+  readonly fieldErrors: ComputedRef<Record<string, string>>
+  readonly configRevision: ComputedRef<number>
+  t: (key: string, params?: Record<string, unknown>) => string
+  request: (method: string, path: string, body?: unknown) => Promise<Reply<unknown>>
+  saveConfig: (
     changes: Change[],
-    phase: 'draft' | 'commit'
-  ): Promise<{ ok: boolean; message?: string }>
-  pickPath(options: {
-    mode: 'file'
-    filters: { name: string; extensions: string[] }[]
-  }): Promise<PickedPath>
-  onStateChange(callback: (state: State) => void): void
-  onConfigReloaded(callback: (snapshot: Snapshot) => void): void
+    phase?: 'draft' | 'commit'
+  ) => Promise<{ ok: boolean; code?: string; message?: string }>
+  runAction: (
+    group: string,
+    field: string,
+    value?: unknown
+  ) => Promise<'success' | 'cancelled' | 'error'>
+  pickPath: (options: {
+    mode: 'file' | 'folder'
+    title?: string
+    defaultPath?: string
+    filters?: Array<{ name: string; extensions: string[] }>
+  }) => Promise<{ cancelled?: boolean; path?: string | null; ok?: boolean; code?: string }>
+  confirm: (options: {
+    title?: string
+    message: string
+    confirmText?: string
+    cancelText?: string
+    danger?: boolean
+  }) => Promise<{ confirmed: boolean }>
+  notify: (severity: 'info' | 'success' | 'warning' | 'error', message: string) => void
+  onConfigReloaded: (listener: (revision: number) => void) => () => void
 }
 
-export function usePanel() {
-  const panel = connectPanel()
-  const config = ref<Config>({})
-  const target = ref<Target>()
+const prefix = 'plugins.maa_adapter.'
+
+export function usePanel(host: HostPluginPanelContext) {
   const error = ref('')
-  const messages = ref<Record<string, string>>({})
-  const state = ref<State>()
   const saving = ref(false)
   const changes = shallowReactive(new Map<string, Change>())
-  const disabled = computed(
-    () => !state.value || state.value.locked || state.value.busy || saving.value
-  )
-  let translationVersion = 0
   let submitted = Promise.resolve()
 
-  const t = (key: string) => messages.value[`panel.editor.${key}`] ?? key
-  const report = (cause: unknown) => {
-    error.value = cause instanceof Error ? cause.message : String(cause)
-  }
+  const localeCode = computed(() => host.locale.value)
+  const target = computed(() => host.target)
+  const fieldErrors = computed(() => host.fieldErrors.value)
+  const disabled = computed(() => host.locked.value || host.busy.value || saving.value)
 
-  async function applyState(next: State) {
-    const previous = state.value
-    state.value = next
-    if (previous?.i18nRevision === next.i18nRevision && previous.locale === next.locale) return
-    const version = ++translationVersion
-    const result = await panel.translate(messageKeys.map(key => `panel.editor.${key}`))
-    if (version !== translationVersion) return
-    document.documentElement.lang = result.locale
-    messages.value = result.messages
-  }
+  const config = computed<Config>(() => {
+    const base = host.values.value ?? {}
+    if (!changes.size) return base
+    const merged: Config = { ...base }
+    for (const { group, field, value } of changes.values()) {
+      merged[group] = { ...merged[group], [field]: value }
+    }
+    return merged
+  })
 
-  function applyConfig({ config: latest }: Snapshot) {
-    config.value = latest
+  const offReload = host.onConfigReloaded(() => {
+    const latest = host.values.value ?? {}
     for (const [key, { group, field, value }] of changes) {
       if (latest[group]?.[field] !== value) changes.delete(key)
     }
+  })
+  onScopeDispose(offReload)
+
+  function t(key: string, params: Record<string, string | number> = {}) {
+    void localeCode.value
+    const full = `panel.editor.${key}`
+    const translated = host.t(full, Object.keys(params).length ? params : undefined)
+    if (translated && translated !== full) return translated
+    const fallback = (locale as Record<string, string>)[prefix + full] ?? key
+    return fallback.replace(/\{(\w+)\}/g, (token, name) => String(params[name] ?? token))
   }
 
-  async function initialize() {
-    const context = await panel.getContext()
-    applyConfig(context)
-    panel.onStateChange(next => {
-      void applyState(next).catch(report)
-    })
-    panel.onConfigReloaded(applyConfig)
-    await applyState(context)
-    target.value = context.target
+  function report(cause: unknown) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    error.value = message
+    host.notify('error', message)
   }
 
-  async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-    const { ok, status, data } = await panel.request<T>(method, path, body)
-    if (!ok || (data.code !== undefined && data.code !== 200)) {
-      throw new Error(data.message || data.detail || `HTTP ${status}`)
+  async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+    const { ok, status, data } = (await host.request(method, path, body)) as Reply<T>
+    if (!ok || (data?.code !== undefined && data.code !== 200)) {
+      throw new Error(data?.message || data?.detail || `HTTP ${status}`)
     }
     return data
   }
 
   async function update(group: string, fields: Fields) {
+    const currentGroup = config.value[group] ?? {}
     const batch = Object.entries(fields)
       .map(([field, value]) => ({ group, field, value }))
-      .filter(({ field, value }) => config.value[group][field] !== value)
+      .filter(({ field, value }) => currentGroup[field] !== value)
     if (!batch.length) return
     for (const change of batch) {
-      config.value[group][change.field] = change.value
       changes.set(`${group}.${change.field}`, change)
     }
     submitted = submitted
       .then(async () => {
-        const result = await panel.saveConfig(batch, 'draft')
-        if (!result.ok) throw new Error(result.message)
+        const result = await host.saveConfig(batch, 'draft')
+        if (!result.ok) throw new Error(result.message || '保存失败')
       })
       .catch(report)
     await submitted
@@ -119,8 +138,8 @@ export function usePanel() {
         const change = changes.get(key)
         return change ? [change] : []
       })
-      const result = await panel.saveConfig(batch, 'commit')
-      if (!result.ok) throw new Error(result.message)
+      const result = await host.saveConfig(batch, 'commit')
+      if (!result.ok) throw new Error(result.message || '保存失败')
       for (const key of keys) changes.delete(key)
       return true
     } catch (cause) {
@@ -137,20 +156,25 @@ export function usePanel() {
   }
 
   return {
+    host,
     config,
+    locale: localeCode,
     target,
     error,
-    state,
+    fieldErrors,
     disabled,
+    saving,
     changes,
     t,
     report,
-    initialize,
     request,
     update,
     save,
     commit,
-    pickPath: panel.pickPath,
+    runAction: host.runAction,
+    pickPath: host.pickPath,
+    confirm: host.confirm,
+    notify: host.notify,
   }
 }
 

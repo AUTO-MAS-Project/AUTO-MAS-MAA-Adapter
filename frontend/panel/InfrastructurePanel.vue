@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { ReloadOutlined, UploadOutlined } from '@ant-design/icons-vue'
 import FieldInput from './FieldInput.vue'
 import type { Editor, Option, Value } from './bridge'
 
 const props = defineProps<{ editor: Editor }>()
-const { config, target, t, request, update, report } = props.editor
-const task = computed(() => config.value.Task)
-const ids = () => ({ scriptId: target.value!.scriptId, userId: target.value!.userId })
+const { config, target, disabled, t, request, update, report } = props.editor
+const task = computed(() => config.value.Task ?? {})
+const ids = () => ({ scriptId: target.value.scriptId!, userId: target.value.userId! })
 const modes = computed(() =>
   ['Normal', 'Rotation', 'Custom'].map(value => ({ value, label: t(value) }))
 )
@@ -35,6 +36,10 @@ async function run(operation: () => Promise<void>) {
     loading.value = false
   }
 }
+
+onMounted(() => {
+  if (task.value.InfrastMode === 'Custom' && !state.value) void run(load)
+})
 
 function importPlan() {
   void run(async () => {
@@ -65,37 +70,47 @@ function changeMode(value: Value) {
 </script>
 
 <template>
-  <details @toggle="task.InfrastMode === 'Custom' && !state && !loading && run(load)">
-    <summary>{{ t('IfInfrast') }}</summary>
-    <div class="grid">
-      <FieldInput
-        :label="t('enabled')"
-        :value="task.IfInfrast"
-        @change="update('Task', { IfInfrast: $event })"
-      />
-      <FieldInput
-        :label="t('InfrastMode')"
-        :value="task.InfrastMode"
-        :options="modes"
-        @change="changeMode"
-      />
-    </div>
-    <div v-if="task.InfrastMode === 'Custom'" class="stack">
-      <div class="toolbar">
-        <button type="button" :disabled="loading" @click="importPlan">
+  <div class="maa-stack">
+    <a-row :gutter="[16, 12]" align="middle">
+      <a-col :xs="24" :md="12">
+        <FieldInput
+          :label="t('enabled')"
+          :value="Boolean(task.IfInfrast)"
+          :readonly="disabled"
+          @change="update('Task', { IfInfrast: $event })"
+        />
+      </a-col>
+      <a-col :xs="24" :md="12">
+        <FieldInput
+          :label="t('InfrastMode')"
+          :value="task.InfrastMode ?? 'Normal'"
+          :options="modes"
+          :readonly="disabled"
+          @change="changeMode"
+        />
+      </a-col>
+    </a-row>
+
+    <div v-if="task.InfrastMode === 'Custom'" class="maa-stack">
+      <a-space wrap>
+        <a-button :disabled="disabled || loading" :loading="loading" @click="importPlan">
+          <template #icon><UploadOutlined /></template>
           {{ t('infrastructureImport') }}
-        </button>
-        <button type="button" :disabled="loading" @click="run(load)">{{ t('refresh') }}</button>
-      </div>
+        </a-button>
+        <a-button :disabled="disabled || loading" :loading="loading" @click="run(load)">
+          <template #icon><ReloadOutlined /></template>
+          {{ t('refresh') }}
+        </a-button>
+      </a-space>
       <FieldInput
         v-if="state === 'rotate'"
         :label="t('infrastructureShift')"
         :value="String(selected)"
         :options="[{ value: '-1', label: t('auto') }, ...shifts]"
-        :readonly="loading"
+        :readonly="disabled || loading"
         @change="select"
       />
-      <p v-else-if="state" class="hint">{{ t(`infrastructure-${state}`) }}</p>
+      <a-alert v-else-if="state" type="info" show-icon :message="t(`infrastructure-${state}`)" />
     </div>
-  </details>
+  </div>
 </template>

@@ -1,7 +1,9 @@
-"""验证 MAA 的宿主编辑块、面板产物和插件 API。"""
+"""验证 MAA 的宿主编辑块、原生面板产物和插件 API。"""
 
-from html.parser import HTMLParser
 from pathlib import Path
+from shutil import copy2, copytree
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 import maa_adapter
 import pytest
@@ -12,7 +14,7 @@ from maa_adapter.config.script import MaaConfig
 from maa_adapter.plugin import Plugin as Adapter
 
 from app.api import plugin_router
-from app.api._config_editors import config_detail_ui
+from app.api._config_editors import config_editor_context
 from app.api.plan import router as plan_router
 from app.api.scripts import router as scripts_router
 from app.config import ConfigCollection, config_manager
@@ -25,28 +27,10 @@ from app.plugin.frontend import MountedFrontend
 from app.plugin.http import HttpRegistry
 from app.plugin.types import PluginState
 
+NAME = "maa_adapter"
+SOURCE = Path(__file__).resolve().parents[1]
 PACKAGE = Path(maa_adapter.__file__).resolve().parent
-pytestmark = pytest.mark.asyncio
-
-
-class PanelAssets(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.files = {"script-src": [], "style-src": []}
-
-    def handle_starttag(self, tag, attrs):
-        fields = dict(attrs)
-        assert tag != "style"
-        assert not any(name == "style" or name.startswith("on") for name in fields)
-        if tag == "script":
-            assert fields.get("type") != "module" and "crossorigin" not in fields
-            assert fields["src"].startswith("./")
-            if fields["src"] != "./_host/panel-sdk.js":
-                assert "defer" in fields
-            self.files["script-src"].append(fields["src"][2:])
-        if tag == "link" and fields.get("rel") == "stylesheet":
-            assert fields["href"].startswith("./")
-            self.files["style-src"].append(fields["href"][2:])
+LOCALES = ("zh-CN", "en-US", "ja-JP")
 
 
 async def mount_frontend(monkeypatch, *routers):
@@ -54,7 +38,7 @@ async def mount_frontend(monkeypatch, *routers):
     await registry.activate()
     record_id = registry.add(
         PluginRecord,
-        payload={"info": {"plugin_name": "maa_adapter", "state": PluginState.ENABLED}},
+        payload={"info": {"plugin_name": NAME, "state": PluginState.ENABLED}},
     )
     await registry.commit()
     record = registry[record_id]
@@ -65,7 +49,7 @@ async def mount_frontend(monkeypatch, *routers):
     gate = CallGate()
     monkeypatch.setitem(Plugin._calls, record.uid, gate)
     frontend = MountedFrontend.load(
-        PACKAGE, "maa_adapter", "MAA", "MaaPlanConfig", gate, block_pages={"user"}
+        PACKAGE, NAME, "MAA", "MaaPlanConfig", gate, block_pages={"user"}
     )
     assert frontend is not None
     assert frontend.diagnostics == []
@@ -80,58 +64,44 @@ async def mount_frontend(monkeypatch, *routers):
     http = HttpRegistry()
     monkeypatch.setattr(Plugin, "http", http)
     http.bind_app(app)
-    http.mount(
-        "maa_adapter", [], router=Adapter.api_router, frontend=frontend, gate=gate
-    )
+    http.mount(NAME, [], router=Adapter.api_router, frontend=frontend, gate=gate)
     return app, frontend
 
 
-async def test_compiled_panels_load_under_host_csp(monkeypatch):
+@pytest.mark.asyncio
+async def test_built_panels_served_for_native_mount(monkeypatch):
     app, frontend = await mount_frontend(monkeypatch)
-    root = f"/api/plugin/maa_adapter/ui/{frontend.revision}"
+    root = f"/api/plugin/{NAME}/ui/{frontend.revision}"
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         for page in ("user", "plan"):
-            response = await client.get(f"{root}/{page}.html")
-            assert response.status_code == 200
-            policy = dict(
-                directive.split(" ", 1)
-                for directive in response.headers["Content-Security-Policy"].split("; ")
-            )
-            assert policy["default-src"] == "'none'"
-            assert all(
-                source.startswith(f"http://test{root}/")
-                for source in policy["connect-src"].split()
-            )
-            assert policy["sandbox"] == "allow-scripts allow-forms"
-            assets = PanelAssets()
-            assets.feed(response.text)
-            assert assets.files["script-src"][0] == "_host/panel-sdk.js"
-            assert "_host/panel-base.css" in assets.files["style-src"]
-            for directive, mime in (
-                ("script-src", "text/javascript"),
-                ("style-src", "text/css"),
-            ):
-                assert any(
-                    path.startswith("assets/") for path in assets.files[directive]
-                )
-                for path in assets.files[directive]:
-                    target = f"http://test{root}/{path}"
-                    assert target in policy[directive].split()
-                    asset = await client.get(target)
-                    assert asset.status_code == 200
-                    assert asset.headers["Content-Type"].startswith(mime)
-                assert "'unsafe-inline'" not in policy[directive].split()
+            page_info = frontend.pages[page]["web"]
+            assert page_info.panelApi == 2
+            assert page_info.entry == f"{page}.js"
+            assert page_info.styles == [f"{page}.css"]
+
+            js_resp = await client.get(f"{root}/{page}.js")
+            assert js_resp.status_code == 200
+            assert js_resp.headers["Content-Type"].startswith("text/javascript")
+            assert js_resp.headers["X-Content-Type-Options"] == "nosniff"
+            assert "__AUTO_MAS_PLUGIN_MODULE__" in js_resp.text
+            assert "__AUTO_MAS_HOST__" in js_resp.text
+
+            css_resp = await client.get(f"{root}/{page}.css")
+            assert css_resp.status_code == 200
+            assert css_resp.headers["Content-Type"].startswith("text/css")
+            assert css_resp.headers["X-Content-Type-Options"] == "nosniff"
 
     manager = I18nManager(Config.resource_path / "i18n")
-    manager.set_package_roots({"maa_adapter": PACKAGE})
-    for locale in ("zh-CN", "en-US", "ja-JP"):
+    manager.set_package_roots({NAME: PACKAGE})
+    for locale in LOCALES:
         messages, _ = await manager.get_messages(locale)
-        labels = messages["plugins"]["maa_adapter"]["panel"]["editor"]
+        labels = messages["plugins"][NAME]["panel"]["editor"]
         assert labels["IfCultivate"] and labels["pipeline"] and labels["plan"]
 
 
+@pytest.mark.asyncio
 async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
     scripts = ConfigCollection.build([MaaConfig])
     plans = ConfigCollection.build([MaaPlanConfig])
@@ -147,8 +117,7 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
     await Adapter().pre_enable()
     script_uid, script = await Config.add_script("MAA")
     script_id = str(script_uid)
-    _, script_documents = await Config.get_script(script_id)
-    assert config_detail_ui(script, script_documents).blocks == [
+    assert config_editor_context(script).blocks == [
         DeclarativeBlockOut(groups=["Info"]),
         HostBlockOut(name="game_binding"),
         DeclarativeBlockOut(groups=["Run", "Update"]),
@@ -157,7 +126,7 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
     user_uid, user = await Config.add_user(script_id)
     user_id = str(user_uid)
     _, documents = await Config.get_user(script_id, user_id)
-    ui = config_detail_ui(user, documents)
+    ui = config_editor_context(user)
     assert ui.blocks == [
         HostBlockOut(name="config_restore"),
         HostBlockOut(name="native_session"),
@@ -165,7 +134,7 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         PluginBlockOut(
             pageId="user",
             fallbackGroups=["Stage", "Task"],
-            mount=frontend.surface_mount(name="maa_adapter", page="user"),
+            mount=frontend.surface_mount(name=NAME, page="user"),
         ),
         DeclarativeBlockOut(groups=["Notify"]),
         HostBlockOut(name="webhooks"),
@@ -175,8 +144,9 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         ("native", "script"),
     ]
     assert ui.nativeSession == "config"
+    task_hints = documents[user_id]["ui"]["hints"]["Task"]
     assert {"CultivateTargets", "DepotMaintainPlans", "EventDepotMaintainPlans"} <= {
-        hint["field"] for hint in ui.hints["Task"] if hint["editable"]
+        hint["field"] for hint in task_hints if hint["editable"]
     }
     for pool in ui.backupTargets:
         assert (await Config.list_config_backups(script_id, user_id, pool.key))[
@@ -185,13 +155,12 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
 
     plan_uid, plan = await Config.add_plan("MaaPlanConfig")
     plan_id = str(plan_uid)
-    _, plan_documents = await Config.get_plan(plan_id)
-    assert config_detail_ui(plan, plan_documents).frontendSurfaces["plan"] == (
-        frontend.surface_mount(name="maa_adapter", page="plan")
+    assert config_editor_context(plan).frontendSurfaces["plan"] == (
+        frontend.surface_mount(name=NAME, page="plan")
     )
 
     headers = {
-        "X-Plugin-Ui-Provider": "maa_adapter",
+        "X-Plugin-Ui-Provider": NAME,
         "X-Plugin-Ui-Activation": frontend.activation_id,
         "X-Plugin-Ui-Page": "user",
     }
@@ -199,7 +168,7 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
-        prefix = "/api/plugin/maa_adapter"
+        prefix = f"/api/plugin/{NAME}"
         for path in ("/api/scripts", prefix):
             result = await client.post(f"{path}/user/combox/infrastructure", json=ids)
             assert result.status_code == result.json()["code"] == 200
@@ -237,3 +206,50 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
             f"{prefix}/editor/plan/{plan_id}/active?server=Official"
         )
         assert stage.json()["Stage"] == "CUSTOM-42"
+
+
+def test_wheel_contains_ui_and_locales(monkeypatch):
+    from setuptools.build_meta import build_wheel
+
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        sources = root / "sources"
+        sources.mkdir()
+        for filename in (
+            "pyproject.toml",
+            "README.md",
+            "LICENSE",
+            "MANIFEST.in",
+            "CHANGELOG.md",
+        ):
+            copy2(SOURCE / filename, sources)
+        copytree(SOURCE / "src" / NAME, sources / "src" / NAME)
+        with monkeypatch.context() as patch:
+            patch.chdir(sources)
+            wheel = root / build_wheel(str(root))
+        with ZipFile(wheel) as archive:
+            required = {
+                *(
+                    f"{NAME}/ui/{entry}"
+                    for entry in (
+                        "manifest.json",
+                        "user.js",
+                        "user.css",
+                        "plan.js",
+                        "plan.css",
+                    )
+                ),
+                *(
+                    f"{NAME}/i18n/{filename}"
+                    for filename in ("zh_CN.json", "en.json", "ja.json")
+                ),
+            }
+            assets = {
+                path.relative_to(sources / "src").as_posix()
+                for folder in ("ui", "i18n")
+                for path in (sources / "src" / NAME / folder).rglob("*")
+                if path.is_file()
+            }
+            assert required <= assets <= set(archive.namelist())
+            for path in assets:
+                assert archive.read(path) == (sources / "src" / path).read_bytes()

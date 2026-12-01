@@ -1,5 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import {
+  DeleteOutlined,
+  EyeOutlined,
+  ImportOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons-vue'
+import { NoData } from '@auto-mas/ui'
 import CopilotPanel from './CopilotPanel.vue'
 import FieldInput from './FieldInput.vue'
 import type { Editor, Option } from './bridge'
@@ -31,9 +39,9 @@ type Preview = {
 }
 
 const props = defineProps<{ editor: Editor }>()
-const { config, target, t, request, update, commit, report } = props.editor
-const task = computed(() => config.value.Task)
-const rows = computed(() => parseCultivateTargets(String(task.value.CultivateTargets)))
+const { config, target, disabled, t, request, update, commit, report } = props.editor
+const task = computed(() => config.value.Task ?? {})
+const rows = computed(() => parseCultivateTargets(String(task.value.CultivateTargets ?? '')))
 const binding = computed(() =>
   task.value.CultivateSklandAccount && task.value.CultivateSklandUid
     ? `${task.value.CultivateSklandAccount}|${task.value.CultivateSklandUid}`
@@ -44,13 +52,13 @@ const catalogById = computed(
   () => new Map(catalog.value.map(operator => [operator.value, operator]))
 )
 const roles = ref<Option[]>([])
-const query = ref('')
-const selected = ref('')
+const selected = ref<string>()
 const clipboard = ref('')
 const skipped = ref<{ index: number; name: string; error: string }[]>([])
 const preview = ref<Preview>()
 const busy = ref(false)
-const ids = { scriptId: target.value!.scriptId, userId: target.value!.userId }
+const isLocked = computed(() => disabled.value || busy.value)
+const ids = { scriptId: target.value.scriptId!, userId: target.value.userId! }
 const cultivationFlags = [
   'CultivateAutoRaise',
   'CultivateSkipDuringActivity',
@@ -60,14 +68,27 @@ const cultivationFlags = [
 const quotaFields = ['CultivateMedicineNumb', 'CultivateStoneNumb']
 
 const candidates = computed(() => {
-  const search = query.value.trim().toLowerCase()
   const saved = new Set(rows.value.map(row => row.operatorId))
-  return catalog.value.filter(
-    ({ label, value }) =>
-      !saved.has(value) &&
-      (label.toLowerCase().includes(search) || value.toLowerCase().includes(search))
-  )
+  return catalog.value
+    .filter(({ value }) => !saved.has(value))
+    .map(({ value, label }) => ({ value, label }))
 })
+
+const previewSections = computed(() =>
+  preview.value
+    ? [
+        { key: 'stages', items: preview.value.stages },
+        { key: 'demands', items: preview.value.demands },
+        { key: 'unobtainable', items: preview.value.unobtainable },
+      ]
+    : []
+)
+
+const previewColumns = computed(() => [
+  { title: t('item'), dataIndex: 'name', key: 'name' },
+  { title: t('targetCount'), dataIndex: 'count', key: 'count', width: 100 },
+  { title: t('Stage'), dataIndex: 'stage', key: 'stage', width: 140 },
+])
 
 async function run(operation: () => Promise<void>) {
   busy.value = true
@@ -118,10 +139,23 @@ function bind(value: string) {
 }
 
 function addOperator() {
+  if (!selected.value) return
   const operator = catalogById.value.get(selected.value)
   if (!operator) return
   saveRows(appendOperator(rows.value, operator.value, [], operator.maxElite))
-  selected.value = ''
+  selected.value = undefined
+}
+
+function filterOperator(input: string, option?: { value?: string; label?: string }) {
+  const query = input.trim().toLowerCase()
+  return (
+    String(option?.label ?? '')
+      .toLowerCase()
+      .includes(query) ||
+    String(option?.value ?? '')
+      .toLowerCase()
+      .includes(query)
+  )
 }
 
 function goals(row: CultivateTargetRow) {
@@ -223,120 +257,204 @@ function loadPreview() {
 </script>
 
 <template>
-  <fieldset class="stack" :disabled="busy">
-    <div class="grid">
-      <FieldInput
-        v-for="field in cultivationFlags"
-        :key="field"
-        :label="t(field)"
-        :value="task[field]"
-        @change="update('Task', { [field]: $event })"
-      />
-      <FieldInput
-        v-for="field in quotaFields"
-        :key="field"
-        :label="t(field)"
-        :value="task[field]"
-        :min="0"
-        :max="9999"
-        nullable
-        @change="update('Task', { [field]: $event })"
-      />
-    </div>
-    <p class="hint">{{ t('quotaHint') }}</p>
-    <div class="toolbar">
-      <button type="button" @click="loadRoles">{{ t('loadRoles') }}</button>
-      <FieldInput
-        v-if="roles.length || binding"
-        :label="t('binding')"
-        :value="binding"
-        :options="[{ value: '', label: t('unbind') }, ...roles]"
-        @change="bind(String($event))"
-      />
-      <FieldInput
-        :label="t('CultivateAllOwned')"
-        :value="task.CultivateAllOwned"
-        :readonly="!binding && !task.CultivateAllOwned"
-        @change="commit('Task', { CultivateAllOwned: $event })"
-      />
-    </div>
-    <p v-if="!binding" class="hint">{{ t('bindingHint') }}</p>
-    <div class="toolbar">
-      <input
-        v-model="query"
-        type="search"
-        :placeholder="t('operatorSearch')"
-        :aria-label="t('operatorSearch')"
-      />
-      <select v-model="selected" :aria-label="t('operatorSelect')">
-        <option value="">{{ t('operatorSelect') }}</option>
-        <option v-for="operator in candidates" :key="operator.value" :value="operator.value">
-          {{ operator.label }}
-        </option>
-      </select>
-      <button type="button" :disabled="!selected" @click="addOperator">{{ t('add') }}</button>
-      <button type="button" @click="refreshCatalog">{{ t('refreshCatalog') }}</button>
-    </div>
-    <p v-if="!rows.length" class="hint">{{ t('emptyGoals') }}</p>
-    <details v-for="row in rows" :key="row.operatorId">
-      <summary>{{ catalogById.get(row.operatorId)?.label ?? row.operatorId }}</summary>
-      <div class="grid">
+  <div class="maa-stack">
+    <a-row :gutter="[16, 12]">
+      <a-col v-for="field in cultivationFlags" :key="field" :xs="24" :sm="12">
         <FieldInput
-          v-for="goal in goals(row)"
-          :key="`${goal.kind}:${goal.targetId}`"
-          :label="goal.label"
-          :value="goal.value"
-          :options="goal.options"
-          :readonly="!binding && goal.kind !== 'elite'"
-          @change="changeGoal(row, goal.kind, goal.targetId, String($event))"
+          :label="t(field)"
+          :value="Boolean(task[field])"
+          :readonly="isLocked"
+          @change="update('Task', { [field]: $event })"
         />
-      </div>
-      <button type="button" @click="saveRows(removeOperator(rows, row.operatorId))">
-        {{ t('remove') }}
-      </button>
-    </details>
-    <details>
-      <summary>{{ t('importTargets') }}</summary>
-      <div class="stack">
-        <label>{{ t('pasteTargets') }}<textarea v-model="clipboard" rows="4"></textarea></label>
-        <button type="button" :disabled="!clipboard.trim()" @click="importTargets">
-          {{ t('import') }}
-        </button>
-        <ul v-if="skipped.length">
-          <li v-for="item in skipped" :key="item.index">
-            {{ item.index }}. {{ item.name }} {{ t(`import-${item.error}`) }}
-          </li>
-        </ul>
-      </div>
-    </details>
-    <CopilotPanel :editor="editor" :binding="binding" @merge="mergeTargets" />
-    <div>
-      <button type="button" :disabled="!rows.length" @click="loadPreview">
-        {{ t('preview') }}
-      </button>
-      <template v-if="preview">
-        <p v-if="!preview.hasInventory || !preview.hasProgression" class="hint">
-          {{ t('previewEstimate') }}
-        </p>
-        <p v-if="preview.totalExpectedSanity !== null">
-          {{ t('sanity') }} {{ Math.ceil(preview.totalExpectedSanity) }}
-        </p>
-        <details
-          v-for="(items, key) in {
-            stages: preview.stages,
-            demands: preview.demands,
-            unobtainable: preview.unobtainable,
-          }"
-          :key="key"
+      </a-col>
+      <a-col v-for="field in quotaFields" :key="field" :xs="24" :sm="12">
+        <FieldInput
+          :label="t(field)"
+          :value="task[field] ?? null"
+          :min="0"
+          :max="9999"
+          :readonly="isLocked"
+          nullable
+          @change="update('Task', { [field]: $event })"
+        />
+      </a-col>
+    </a-row>
+    <p class="maa-hint">{{ t('quotaHint') }}</p>
+
+    <a-row :gutter="[16, 12]" align="middle">
+      <a-col :xs="24" :md="6">
+        <a-button size="large" block :disabled="isLocked" :loading="busy" @click="loadRoles">
+          <template #icon><ReloadOutlined /></template>
+          {{ t('loadRoles') }}
+        </a-button>
+      </a-col>
+      <a-col v-if="roles.length || binding" :xs="24" :md="10">
+        <FieldInput
+          :label="t('binding')"
+          :value="binding"
+          :options="[{ value: '', label: t('unbind') }, ...roles]"
+          :readonly="isLocked"
+          @change="bind(String($event))"
+        />
+      </a-col>
+      <a-col :xs="24" :md="8">
+        <FieldInput
+          :label="t('CultivateAllOwned')"
+          :value="Boolean(task.CultivateAllOwned)"
+          :readonly="isLocked || (!binding && !task.CultivateAllOwned)"
+          @change="commit('Task', { CultivateAllOwned: $event })"
+        />
+      </a-col>
+    </a-row>
+    <a-alert v-if="!binding" type="info" show-icon :message="t('bindingHint')" />
+
+    <a-row :gutter="[12, 12]" align="middle">
+      <a-col :xs="24" :md="14">
+        <a-select
+          v-model:value="selected"
+          size="large"
+          style="width: 100%"
+          show-search
+          allow-clear
+          :filter-option="filterOperator"
+          :placeholder="t('operatorSearch')"
+          :options="candidates"
+          :disabled="isLocked"
+        />
+      </a-col>
+      <a-col :xs="12" :md="5">
+        <a-button
+          type="primary"
+          size="large"
+          block
+          :disabled="isLocked || !selected"
+          @click="addOperator"
         >
-          <summary>{{ t(key) }} ({{ items.length }})</summary>
-          <ul>
-            <li v-for="item in items" :key="item.itemId">
-              {{ item.name }} × {{ item.count }} {{ item.stage }}
-            </li>
-          </ul>
-        </details>
+          <template #icon><PlusOutlined /></template>
+          {{ t('add') }}
+        </a-button>
+      </a-col>
+      <a-col :xs="12" :md="5">
+        <a-button
+          size="large"
+          block
+          :disabled="isLocked"
+          :loading="busy"
+          @click="refreshCatalog"
+        >
+          <template #icon><ReloadOutlined /></template>
+          {{ t('refreshCatalog') }}
+        </a-button>
+      </a-col>
+    </a-row>
+
+    <NoData v-if="!rows.length" :description="t('emptyGoals')" />
+    <a-collapse v-else class="maa-collapse">
+      <a-collapse-panel
+        v-for="row in rows"
+        :key="row.operatorId"
+        :header="catalogById.get(row.operatorId)?.label ?? row.operatorId"
+      >
+        <template #extra>
+          <a-button
+            type="text"
+            danger
+            size="small"
+            :disabled="isLocked"
+            @click.stop="saveRows(removeOperator(rows, row.operatorId))"
+          >
+            <template #icon><DeleteOutlined /></template>
+            {{ t('remove') }}
+          </a-button>
+        </template>
+        <a-row :gutter="[16, 0]">
+          <a-col
+            v-for="goal in goals(row)"
+            :key="`${goal.kind}:${goal.targetId}`"
+            :xs="24"
+            :sm="12"
+            :lg="8"
+          >
+            <FieldInput
+              :label="goal.label"
+              :value="goal.value"
+              :options="goal.options"
+              :readonly="isLocked || (!binding && goal.kind !== 'elite')"
+              @change="changeGoal(row, goal.kind, goal.targetId, String($event))"
+            />
+          </a-col>
+        </a-row>
+      </a-collapse-panel>
+    </a-collapse>
+
+    <a-collapse class="maa-collapse">
+      <a-collapse-panel key="import" :header="t('importTargets')">
+        <div class="maa-stack">
+          <a-form-item :label="t('pasteTargets')">
+            <a-textarea v-model:value="clipboard" :rows="4" :disabled="isLocked" />
+          </a-form-item>
+          <div>
+            <a-button
+              type="primary"
+              :disabled="isLocked || !clipboard.trim()"
+              :loading="busy"
+              @click="importTargets"
+            >
+              <template #icon><ImportOutlined /></template>
+              {{ t('import') }}
+            </a-button>
+          </div>
+          <a-alert v-if="skipped.length" type="warning" show-icon>
+            <template #message>
+              <div v-for="item in skipped" :key="item.index">
+                {{ item.index }}. {{ item.name }} {{ t(`import-${item.error}`) }}
+              </div>
+            </template>
+          </a-alert>
+        </div>
+      </a-collapse-panel>
+    </a-collapse>
+
+    <CopilotPanel :editor="editor" :binding="binding" @merge="mergeTargets" />
+
+    <div class="maa-stack">
+      <a-space wrap>
+        <a-button
+          :disabled="isLocked || !rows.length"
+          :loading="busy"
+          @click="loadPreview"
+        >
+          <template #icon><EyeOutlined /></template>
+          {{ t('preview') }}
+        </a-button>
+        <a-tag v-if="preview && preview.totalExpectedSanity !== null" color="processing">
+          {{ t('sanity') }} {{ Math.ceil(preview.totalExpectedSanity) }}
+        </a-tag>
+      </a-space>
+
+      <template v-if="preview">
+        <a-alert
+          v-if="!preview.hasInventory || !preview.hasProgression"
+          type="info"
+          show-icon
+          :message="t('previewEstimate')"
+        />
+        <a-collapse class="maa-collapse">
+          <a-collapse-panel
+            v-for="section in previewSections"
+            :key="section.key"
+            :header="`${t(section.key)} (${section.items.length})`"
+          >
+            <a-table
+              size="small"
+              :data-source="section.items"
+              :columns="previewColumns"
+              row-key="itemId"
+              :pagination="false"
+            />
+          </a-collapse-panel>
+        </a-collapse>
       </template>
     </div>
-  </fieldset>
+  </div>
 </template>
