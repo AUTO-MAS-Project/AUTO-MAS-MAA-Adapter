@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from maa_adapter.native.avd import (
     MAA_CONNECT_CONFIG,
     MAA_MODAVD_CONNECT_CONFIG,
@@ -103,8 +105,8 @@ def test_native_connect_settings(tmp_path: Path) -> None:
         "IsEnabled": False,
         "EmulatorPath": r"D:\MuMu",
     }
-    # 已经配过的 adb 和地址不动
-    assert settings["AdbPath"] == r"C:\adb\adb.exe"
+    # adb 一律换成 ModAVD 自带的，地址不动
+    assert settings["AdbPath"] == str(root / "adb.exe")
     assert settings["Address"] == "127.0.0.1:20001"
     # 不改入参
     assert current["Config"] == "General"
@@ -125,6 +127,18 @@ def test_shim_connect_settings_unchanged(tmp_path: Path) -> None:
         "InstanceIndex": 20030,
     }
     assert MAA_MODAVD_CONNECT_CONFIG not in settings["Extras"]
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_stale_adb_path_replaced(tmp_path: Path, native: bool) -> None:
+    """用户 MAA 里的 adb 指向已删掉的旧模拟器时，换成 ModAVD 自带的 adb（AUTO-MAS#2338）。"""
+    root = tmp_path / "ModAVD"
+    adb = root / "sdk" / "platform-tools" / "adb.exe"
+    current = {"AdbPath": r"E:\Games\YXArkNights-12.0\shell\adb.exe"}
+    settings = build_maa_connect_settings(root, 20010, current, adb, native=native)
+
+    assert settings["AdbPath"] == str(adb)
+    assert current["AdbPath"] == r"E:\Games\YXArkNights-12.0\shell\adb.exe"
 
 
 # MAA 界面日志的写法（Asst.Connection.FastestWayToScreencap：``最快截图耗时: {0}ms ({1})``）
