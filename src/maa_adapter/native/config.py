@@ -170,3 +170,57 @@ def maa_task_queue(data: dict, scheme: str) -> Any:
     if not isinstance(configuration, dict):
         return None
     return configuration.get("TaskQueue")
+
+
+#: 新倍率表（MAA 任务表无旧方法标记）支持的代理倍率上限。
+MAA_SERIES_LIMIT_NEW = 10
+#: 旧倍率表支持的代理倍率上限。
+MAA_SERIES_LIMIT_OLD = 6
+
+#: 旧倍率表在任务表里声明的标记任务；MaaCore 以它是否存在决定倍率上限。
+MAA_SERIES_OLD_METHOD_FLAG = "FightSeries-OldMethodFlag"
+
+
+def _maa_task_documents(maa_root: Path) -> list[dict[str, Any]]:
+    """读取 MAA 资源的任务表文档。
+
+    与 MaaCore 的 ``ResourceLoader`` / ``TaskData::load`` 同口径：``resource/tasks/``
+    是目录时**递归**读取其下全部 ``*.json``（v5.15.4 起的拆分任务表），否则回退旧的
+    单文件 ``resource/tasks.json``。解析失败的文件跳过，避免损坏资源阻断运行。
+    """
+
+    paths: list[Path] = []
+    tasks_dir = maa_root / "resource" / "tasks"
+    if tasks_dir.is_dir():
+        paths = sorted(tasks_dir.rglob("*.json"))
+    else:
+        legacy = maa_root / "resource" / "tasks.json"
+        if legacy.is_file():
+            paths = [legacy]
+    documents: list[dict[str, Any]] = []
+    for path in paths:
+        try:
+            data = _utils_io.read_file(path, format=".json")
+        except Exception:  # noqa: BLE001 - 单个任务表损坏不影响倍率判定
+            logger.warning(f"读取 MAA 任务表失败，跳过倍率上限判定: {path}")
+            continue
+        if isinstance(data, dict) and data:
+            documents.append(data)
+    return documents
+
+
+def maa_series_multiplier_limit(maa_root: str | Path) -> int | None:
+    """该 MAA 资源支持的代理倍率上限：旧倍率表 6，新倍率表 10，读不到任务表返回 None。
+
+    与 MaaCore 的 ``FightTask::set_params`` 同源：任务表里存在
+    ``FightSeries-OldMethodFlag`` 即旧倍率表（上限 6），否则新倍率表（上限 10）。
+    超过上限时 MAA 会直接判系列非法，不会自动降级，因此下发前需自行拦截。
+    """
+
+    documents = _maa_task_documents(Path(maa_root))
+    if not documents:
+        return None
+    has_old_method = any(
+        MAA_SERIES_OLD_METHOD_FLAG in document for document in documents
+    )
+    return MAA_SERIES_LIMIT_OLD if has_old_method else MAA_SERIES_LIMIT_NEW

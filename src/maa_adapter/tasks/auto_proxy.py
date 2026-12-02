@@ -140,9 +140,11 @@ from maa_adapter.native.backup import (
 )
 from maa_adapter.native.bilibili import agree_bilibili
 from maa_adapter.native.config import (
+    MAA_SERIES_LIMIT_OLD,
     infrast_plan_mode,
     load_infrast_plans,
     maa_scheme_name,
+    maa_series_multiplier_limit,
 )
 from maa_adapter.native.depot_cache import (
     depot_cache_snapshot_dir,
@@ -1162,6 +1164,54 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 )
             return None
 
+    def _maa_series_limit(self, series: int) -> int | None:
+        """该 MAA 资源支持的代理倍率上限；不超过旧表上限 6 时无需判定。
+
+        只有 7~10 才可能被旧倍率表拒绝，所以低倍率不读任务表，避免每轮读盘。
+        任务表读不出时返回 None，按「无法确认」放行，不误伤可运行的值。
+        """
+
+        if self.maa_root_path is None or series <= MAA_SERIES_LIMIT_OLD:
+            return None
+        return maa_series_multiplier_limit(self.maa_root_path)
+
+    def _series_source_label(self) -> str:
+        """代理倍率的来源，供超限提示指明该改哪里；计划表取不到时退化为其 ID。"""
+
+        stage_mode = self.cur_user_config.Stage.StageMode
+        if stage_mode == "Fixed":
+            return "账号配置"
+        try:
+            plan = Config.PlanConfig[stage_mode]
+            name = getattr(getattr(plan, "Info", None), "Name", None)
+        except (KeyError, TypeError):
+            name = None
+        return f"计划表「{name or stage_mode}」"
+
+    async def _warn_series_over_limit(self, series: int, limit: int) -> None:
+        """资源只支持旧倍率表时跳过本次理智任务，明确指出账号、倍率与改法。
+
+        超过上限的值 MaaCore 会直接判系列非法（不会自动降级），整段理智任务随
+        之失败。这里不下发非法值、也不改写用户的选择，只停用本次理智任务并提示。
+        """
+
+        message = (
+            f"账号 {self.cur_user_item.name} 的代理倍率 {series} 超出当前 MAA 资源"
+            f"支持的上限 {limit}，本次理智任务已跳过；请把"
+            f"{self._series_source_label()}的代理倍率改为 1~{limit}，"
+            f"或更新 MAA 资源后重试"
+        )
+        if message in self._missing_task_source_warned:
+            return
+        self._missing_task_source_warned.add(message)
+
+        logger.warning(message)
+        await Publisher.send(
+            id=self.task_info.task_id,
+            type=protocol.TASK_NOTICE,
+            data=WSTaskNoticeData(level="warning", message=message),
+        )
+
     async def _warn_missing_task_source(self, source_name: str, affected: str) -> None:
         """提示 MAA 任务队列里认不出某个原生任务，受影响的任务将按默认值运行。
 
@@ -1544,8 +1594,15 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 plan_data.get("MedicineNumb", 0) != 0
             )
             task_set["Fight"]["MedicineCount"] = plan_data.get("MedicineNumb", 0)
-            # 关卡配置
-            task_set["Fight"]["Series"] = int(plan_data.get("SeriesNumb", "0"))
+            # 关卡配置。倍率超过本机资源上限时不下发非法值（MaaCore 会直接判失败），
+            # 停用本次理智任务并提示，其余任务照常执行。
+            series_numb = int(plan_data.get("SeriesNumb", "0"))
+            series_limit = self._maa_series_limit(series_numb)
+            if series_limit is not None and series_numb > series_limit:
+                self.task_dict["Fight"] = False
+                await self._warn_series_over_limit(series_numb, series_limit)
+            else:
+                task_set["Fight"]["Series"] = series_numb
             task_set["Fight"]["StagePlan"] = [
                 (
                     ""
