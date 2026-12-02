@@ -127,3 +127,19 @@ def test_account_and_all_plan_stage_fields_declare_plugin_endpoint():
             )
             assert marker.endpoint == "/api/plugin/maa_adapter/stages/options"
         assert group.model_validate({"Stage": "CUSTOM-42"}).Stage == "CUSTOM-42"
+
+
+def test_series_numb_matches_maa_proxy_multiplier_range():
+    """代理倍率沿用 MAA 公开范围：0 自动、-1 不切换、1~10 指定倍率。"""
+    for value in ("0", "1", "6", "7", "10", "-1"):
+        assert (
+            MaaUserConfig.StageFields.model_validate({"SeriesNumb": value}).SeriesNumb
+            == value
+        )
+        assert (
+            MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": value}).SeriesNumb
+            == value
+        )
+    for invalid in ("11", "-2", "6.5", ""):
+        with pytest.raises(ValueError):
+            MaaUserConfig.StageFields.model_validate({"SeriesNumb": invalid})

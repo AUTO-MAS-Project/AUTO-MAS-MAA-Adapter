@@ -256,7 +256,7 @@ _OVERLAY_FIELD_LABELS = {
     "CultivateSkipDuringActivity": "活动期间跳过",
     "CultivateSkipDuringResourceCollection": "资源收集期间跳过",
     "MedicineNumb": "吃理智药",
-    "SeriesNumb": "连战次数",
+    "SeriesNumb": "代理倍率",
     "Stage": "关卡",
     "Annihilation": "剿灭模式",
     "AnnihilationStartWeekday": "剿灭开始星期",
@@ -674,7 +674,7 @@ def _fight_task_rows(task: dict) -> list[dict]:
     if task.get("Series") is not None:
         rows.append(
             {
-                "key": "连战次数",
+                "key": "代理倍率",
                 "value": {"0": "AUTO", "-1": "不切换"}.get(
                     str(task["Series"]), str(task["Series"])
                 ),
