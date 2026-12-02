@@ -1165,15 +1165,19 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             return None
 
     def _maa_series_limit(self, series: int) -> int | None:
-        """该 MAA 资源支持的代理倍率上限；不超过旧表上限 6 时无需判定。
+        """该账号这套资源支持的代理倍率上限；不超过旧表上限 6 时无需判定。
 
         只有 7~10 才可能被旧倍率表拒绝，所以低倍率不读任务表，避免每轮读盘。
-        任务表读不出时返回 None，按「无法确认」放行，不误伤可运行的值。
+        海外服的任务表标记在 ``resource/global/<客户端>`` 层，按账号所属客户端
+        分层判定（见 ``maa_resource_layers``）。任务表读不出时返回 None，按
+        「无法确认」放行，不误伤可运行的值。
         """
 
         if self.maa_root_path is None or series <= MAA_SERIES_LIMIT_OLD:
             return None
-        return maa_series_multiplier_limit(self.maa_root_path)
+        return maa_series_multiplier_limit(
+            self.maa_root_path, self.cur_user_config.Info.Server
+        )
 
     def _series_source_label(self) -> str:
         """代理倍率的来源，供超限提示指明该改哪里；计划表取不到时退化为其 ID。"""

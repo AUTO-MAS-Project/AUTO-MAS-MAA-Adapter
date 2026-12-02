@@ -180,21 +180,24 @@ MAA_SERIES_LIMIT_OLD = 6
 #: 旧倍率表在任务表里声明的标记任务；MaaCore 以它是否存在决定倍率上限。
 MAA_SERIES_OLD_METHOD_FLAG = "FightSeries-OldMethodFlag"
 
+#: 有独立海外服资源层的客户端（``resource/global/<名>/resource``）；官服/B 服没有。
+_MAA_GLOBAL_RESOURCE_CLIENTS = frozenset({"YoStarEN", "YoStarJP", "YoStarKR", "txwy"})
 
-def _maa_task_documents(maa_root: Path) -> list[dict[str, Any]]:
-    """读取 MAA 资源的任务表文档。
 
-    与 MaaCore 的 ``ResourceLoader`` / ``TaskData::load`` 同口径：``resource/tasks/``
-    是目录时**递归**读取其下全部 ``*.json``（v5.15.4 起的拆分任务表），否则回退旧的
-    单文件 ``resource/tasks.json``。解析失败的文件跳过，避免损坏资源阻断运行。
+def _maa_task_documents(resource_dir: Path) -> list[dict[str, Any]]:
+    """读取一层 MAA 资源目录的任务表文档。
+
+    与 MaaCore 的 ``ResourceLoader`` / ``TaskData::load`` 同口径：``tasks/`` 是目录时
+    **递归**读取其下全部 ``*.json``（v5.15.4 起的拆分任务表），否则回退旧的单文件
+    ``tasks.json``。解析失败的文件跳过，避免损坏资源阻断运行。
     """
 
     paths: list[Path] = []
-    tasks_dir = maa_root / "resource" / "tasks"
+    tasks_dir = resource_dir / "tasks"
     if tasks_dir.is_dir():
         paths = sorted(tasks_dir.rglob("*.json"))
     else:
-        legacy = maa_root / "resource" / "tasks.json"
+        legacy = resource_dir / "tasks.json"
         if legacy.is_file():
             paths = [legacy]
     documents: list[dict[str, Any]] = []
@@ -209,15 +212,40 @@ def _maa_task_documents(maa_root: Path) -> list[dict[str, Any]]:
     return documents
 
 
-def maa_series_multiplier_limit(maa_root: str | Path) -> int | None:
-    """该 MAA 资源支持的代理倍率上限：旧倍率表 6，新倍率表 10，读不到任务表返回 None。
+def maa_resource_layers(maa_root: str | Path, server: str | None) -> list[Path]:
+    """本次客户端实际加载的资源层，与 MAA 的 ``AsstProxy.LoadResource`` 同序。
 
-    与 MaaCore 的 ``FightTask::set_params`` 同源：任务表里存在
-    ``FightSeries-OldMethodFlag`` 即旧倍率表（上限 6），否则新倍率表（上限 10）。
-    超过上限时 MAA 会直接判系列非法，不会自动降级，因此下发前需自行拦截。
+    MAA 先读安装目录的主资源与缓存资源；海外服再叠加 ``global/<客户端>`` 的主资源
+    与缓存资源（官服/B 服不加载）。同一份安装给不同区服账号跑，读到的任务表不同，
+    所以上限判定必须按账号所属客户端分层，不能只看安装根。
+
+    与 MAA 的差异：使用窗口绑定 PC 连接时 MAA 还会叠 ``platform_diff/PC``，该层不含
+    倍率标记任务，这里不展开。
     """
 
-    documents = _maa_task_documents(Path(maa_root))
+    root = Path(maa_root)
+    main_resources = root / "resource"
+    cache_resources = root / "cache" / "resource"
+    layers = [main_resources, cache_resources]
+    if server in _MAA_GLOBAL_RESOURCE_CLIENTS:
+        layers.append(main_resources / "global" / server / "resource")
+        layers.append(cache_resources / "global" / server / "resource")
+    return layers
+
+
+def maa_series_multiplier_limit(maa_root: str | Path, server: str | None) -> int | None:
+    """该账号这次运行所用资源支持的代理倍率上限。
+
+    MaaCore 把各资源层的任务表合并后判定：任一层声明了
+    ``FightSeries-OldMethodFlag`` 就是旧倍率表（上限 6），否则新倍率表（上限 10）。
+    海外服常把标记放在 ``global/<客户端>`` 层，只看安装根会误判成支持 10。
+    所有层都读不到任务表时返回 None（无法确认，调用方放行）。
+    超过上限时 MaaCore 会直接判系列非法，不会自动降级，因此下发前需自行拦截。
+    """
+
+    documents: list[dict[str, Any]] = []
+    for layer in maa_resource_layers(maa_root, server):
+        documents.extend(_maa_task_documents(layer))
     if not documents:
         return None
     has_old_method = any(
