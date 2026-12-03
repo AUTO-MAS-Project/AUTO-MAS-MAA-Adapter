@@ -1,4 +1,5 @@
 {
+  "plugins.maa_adapter.config.Info.Tag.label": "アカウントタグ",
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "星6募集の通知",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "殲滅作戦の制限時間（分）",
   "plugins.maa_adapter.config.Run.RoutineTimeLimit.label": "日常タスクの制限時間（分）",

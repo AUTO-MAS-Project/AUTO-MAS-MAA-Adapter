@@ -1,4 +1,5 @@
 {
+  "plugins.maa_adapter.config.Info.Tag.label": "Account tags",
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "Six-star recruitment notification",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "Annihilation timeout (minutes)",
   "plugins.maa_adapter.config.Run.RoutineTimeLimit.label": "Daily task timeout (minutes)",
