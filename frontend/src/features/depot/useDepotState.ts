@@ -1,18 +1,19 @@
 import { onMounted, onScopeDispose, ref, type ComputedRef } from 'vue'
-import type { Editor } from '../../shared/bridge'
+import type { PluginPanelContext } from '@auto-mas/host'
+import { panelRequest } from '../../shared/panelRequest'
 import type { SelectOption } from '../../shared/types'
 import { useDepotMaintainPlanEditor } from './useDepotMaintainPlanEditor'
 
 export function useDepotState(options: {
-  editor: Editor
+  panel: PluginPanelContext
+  disabled: ComputedRef<boolean>
   scriptId: ComputedRef<string>
   userId: ComputedRef<string>
   formData: any
   handleFieldSave: (key: string, value: any) => Promise<void>
   withEditors?: boolean
 }) {
-  const { editor, scriptId, userId, formData, handleFieldSave, withEditors = true } = options
-  const { request, disabled } = editor
+  const { panel, disabled, scriptId, userId, formData, handleFieldSave, withEditors = true } = options
 
   const depotItemOptions = ref<SelectOption[]>([])
   const depotItemOptionsLoading = ref(false)
@@ -28,9 +29,10 @@ export function useDepotState(options: {
     depotItemOptionsError.value = ''
     try {
       const [itemsRes, invRes] = await Promise.all([
-        request<{ data: SelectOption[] }>('POST', '/maa/depot/items', { scriptId: scriptId.value }),
+        panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/maa/depot/items', { scriptId: scriptId.value }),
         userId.value
-          ? request<{ data: Array<{ value: string; label: string }>; recognizedAt?: string | null }>(
+          ? panelRequest<{ data: Array<{ value: string; label: string }>; recognizedAt?: string | null }>(
+            panel,
               'POST',
               '/maa/depot/inventory',
               { script: { scriptId: scriptId.value }, userId: userId.value }
@@ -62,7 +64,8 @@ export function useDepotState(options: {
       pendingCandidateIds.clear()
       candidateBatchPromise = undefined
       try {
-        const res = await request<{ data: Record<string, SelectOption[]> }>(
+        const res = await panelRequest<{ data: Record<string, SelectOption[]> }>(
+          panel,
           'POST',
           '/maa/depot/stage/candidates/batch',
           { script: { scriptId: scriptId.value }, itemIds }

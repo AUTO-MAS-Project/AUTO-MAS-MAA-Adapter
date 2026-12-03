@@ -15,7 +15,7 @@ keywords = [
   "auto-mas-plugin",
   "auto-mas-id:maa_adapter",
 ]
-dependencies = ["auto-mas-core>=5.9.0b1,<6"]
+dependencies = ["auto-mas-core>=5.10.0b2,<6"]
 
 [project.urls]
 Changelog = "https://github.com/AUTO-MAS-Project/AUTO-MAS-MAA-Adapter/blob/master/CHANGELOG.md"

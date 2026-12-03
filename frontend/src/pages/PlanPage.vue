@@ -1,15 +1,70 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue'
+import { computed, ref, shallowReactive, watch, watchEffect } from 'vue'
 import { SaveOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
 import FieldInput from '../features/stage/FieldInput.vue'
 import StageFields from '../features/stage/StageFields.vue'
-import { usePanel, type HostPluginPanelContext } from '../shared/bridge'
+import { usePanel, type PluginPanelChange, type PluginPanelContext } from '@auto-mas/host'
 import { labelWeekday, stageCodes, useStageOptions, weekdays } from '../features/stage/stage'
 
-const props = defineProps<{ panel: HostPluginPanelContext }>()
-const editor = usePanel(props.panel)
-const { config, locale, disabled, saving, changes, error, fieldErrors, t, update } = editor
+const props = defineProps<{ panel: PluginPanelContext }>()
+const panel = usePanel(props.panel)
+const { values: config, locale, fieldErrors } = panel
+const changes = shallowReactive(new Map<string, PluginPanelChange>())
+const saving = ref(false)
+const error = ref('')
+const disabled = computed(() => panel.locked.value || panel.busy.value || saving.value)
+
+function t(key: string) {
+  void locale.value
+  const full = `panel.editor.${key}`
+  const translated = panel.t(full)
+  return translated && translated !== full ? translated : key
+}
+
+function report(cause: unknown) {
+  error.value = cause instanceof Error ? cause.message : String(cause)
+  panel.notify('error', error.value)
+}
+
+// 记录此页编辑过的字段，保存按钮只提交这些字段。编辑值由宿主草稿提供。
+watch(panel.configRevision, () => {
+  for (const [key, { group, field, value }] of changes) {
+    if (config.value[group]?.[field] !== value) changes.delete(key)
+  }
+})
+
+async function editFields(batch: PluginPanelChange[]) {
+  const edited = batch.filter(({ group, field, value }) => {
+    const previous = changes.get(`${group}.${field}`)
+    return (previous ? previous.value : config.value[group]?.[field]) !== value
+  })
+  if (!edited.length) return
+  for (const change of edited) changes.set(`${change.group}.${change.field}`, change)
+  try {
+    const result = await panel.saveConfig(edited, 'draft')
+    if (!result.ok) throw new Error(result.message || '保存失败')
+  } catch (cause) {
+    report(cause)
+  }
+}
+
+async function savePlan() {
+  const edits = [...changes]
+  error.value = ''
+  saving.value = true
+  try {
+    const result = await panel.saveConfig(edits.map(([, change]) => change), 'commit')
+    if (!result.ok) throw new Error(result.message || '保存失败')
+    for (const [key, change] of edits) {
+      if (changes.get(key) === change) changes.delete(key)
+    }
+  } catch (cause) {
+    report(cause)
+  } finally {
+    saving.value = false
+  }
+}
 
 const info = computed(() => config.value.Info ?? {})
 const groups = computed(() => {
@@ -29,9 +84,10 @@ watchEffect(() => {
 })
 
 const options = useStageOptions(
-  editor,
+  panel,
   () => (weekdays.includes(group.value) ? group.value : 'ALL'),
-  () => 'Official'
+  () => 'Official',
+  report
 )
 
 const groupLabel = (value: string) => {
@@ -44,10 +100,12 @@ function renameStage() {
   const oldStage = customStage.value.trim()
   if (!oldStage) return
   const nextStage = replacementStage.value.trim() || '-'
-  for (const [day, values] of Object.entries(config.value)) {
-    const fields = stageCodes.filter(field => values[field] === oldStage)
-    if (fields.length) void update(day, Object.fromEntries(fields.map(field => [field, nextStage])))
-  }
+  const edits = Object.entries(config.value).flatMap(([day, values]) =>
+    stageCodes
+      .filter(field => values[field] === oldStage)
+      .map(field => ({ group: day, field, value: nextStage }))
+  )
+  void editFields(edits)
   customStage.value = ''
   replacementStage.value = ''
 }
@@ -81,7 +139,7 @@ function renameStage() {
           type="primary"
           :loading="saving"
           :disabled="disabled"
-          @click="editor.save()"
+          @click="savePlan"
         >
           <template #icon><SaveOutlined /></template>
           {{ t('save') }}
@@ -96,7 +154,7 @@ function renameStage() {
               :options="modes"
               :value="info.Mode ?? 'ALL'"
               :readonly="disabled"
-              @change="update('Info', { Mode: $event })"
+              @change="editFields([{ group: 'Info', field: 'Mode', value: $event }])"
             />
           </a-col>
           <a-col v-if="info.Mode === 'Rotate'" :xs="24" :md="12">
@@ -106,7 +164,7 @@ function renameStage() {
               :min="1"
               :max="31"
               :readonly="disabled"
-              @change="update('Info', { RotateDays: $event })"
+              @change="editFields([{ group: 'Info', field: 'RotateDays', value: $event }])"
             />
           </a-col>
         </a-row>
@@ -121,7 +179,7 @@ function renameStage() {
           :options="options"
           :readonly="disabled"
           :t="t"
-          @change="(field, value) => update(group, { [field]: value })"
+          @change="(field, value) => editFields([{ group, field, value }])"
         />
 
         <a-collapse class="maa-collapse">

@@ -249,7 +249,7 @@
 </template>
 
 <script setup lang="ts">
-import { onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import {
   FieldLabelWithHint,
   MirrorCdkStatusHint,
@@ -261,15 +261,18 @@ import {
   UpdatePackageMode,
 } from '@auto-mas/ui'
 import { GameBindingBlock } from '@auto-mas/blocks'
-import { usePanel, type HostPluginPanelContext, type Value } from '../shared/bridge'
+import { usePanel, type PluginPanelContext, type PluginPanelValue } from '@auto-mas/host'
+import { panelRequest } from '../shared/panelRequest'
 import { useI18n } from '../shared/i18n'
 import { providePanelContext } from '../shared/panelContext'
 
-const props = defineProps<{ panel: HostPluginPanelContext }>()
+const props = defineProps<{ panel: PluginPanelContext }>()
 
-providePanelContext(props.panel)
+const panel = usePanel(props.panel)
+providePanelContext(panel)
 const { t } = useI18n()
-const { config, disabled, commit, request } = usePanel(props.panel)
+const pending = ref(0)
+const disabled = computed(() => panel.locked.value || panel.busy.value || pending.value > 0)
 
 const formData = reactive({
   Info: {
@@ -296,8 +299,8 @@ const formData = reactive({
 })
 
 watch(
-  config,
-  latest => {
+  [panel.values, panel.configRevision],
+  ([latest]) => {
     const info = latest.Info ?? {}
     const run = latest.Run ?? {}
     const upd = latest.Update ?? {}
@@ -320,12 +323,20 @@ watch(
   { immediate: true, deep: true }
 )
 
-const saveField = (group: string, field: string, value: Value) => {
-  void commit(group, { [field]: value })
+const saveField = async (group: string, field: string, value: PluginPanelValue) => {
+  pending.value++
+  try {
+    const result = await panel.saveConfig([{ group, field, value }])
+    if (!result.ok) throw new Error(result.message || '保存失败')
+  } catch (error) {
+    panel.notify('error', error instanceof Error ? error.message : String(error))
+  } finally {
+    pending.value--
+  }
 }
 
 const selectMaaPath = async () => {
-  const picked = await props.panel.pickPath({
+  const picked = await panel.pickPath({
     mode: 'folder',
     defaultPath: formData.Info.Path || undefined,
   })
@@ -352,7 +363,7 @@ const refreshCdk = async () => {
   const seq = ++cdkSeq
   cdkChecking.value = true
   try {
-    const res = await request<{ data: CdkState }>('POST', '/mirror-cdk', {
+    const res = await panelRequest<{ data: CdkState }>(panel, 'POST', '/mirror-cdk', {
       type: 'MAA',
       cdk: formData.Update.MirrorChyanCDK ?? '',
     })

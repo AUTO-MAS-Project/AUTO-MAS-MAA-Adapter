@@ -1,4 +1,4 @@
-import type { HostPluginPanelContext } from '../../shared/bridge'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { usePanelContext } from '../../shared/panelContext'
 import { useI18n } from '../../shared/i18n'
 import type {
@@ -17,7 +17,7 @@ export class CultivateDataRefreshError extends Error {
   }
 }
 
-export function useMaaCopilotApi(explicitPanel?: HostPluginPanelContext) {
+export function useMaaCopilotApi(explicitPanel?: PluginPanelContext) {
   const panel = explicitPanel ?? usePanelContext()
   const post = async <T extends { code?: number; message?: string | null }>(
     path: string,
@@ -44,7 +44,7 @@ export function useMaaCopilotApi(explicitPanel?: HostPluginPanelContext) {
   }
 }
 
-export function useMaaCultivateDataApi(explicitPanel?: HostPluginPanelContext) {
+export function useMaaCultivateDataApi(explicitPanel?: PluginPanelContext) {
   const panel = explicitPanel ?? usePanelContext()
   const refresh = async (scriptId: string) => {
     const res = await panel.request('POST', '/maa/cultivate/refresh', { scriptId })
@@ -72,7 +72,7 @@ const IMPORT_ERROR_KEYS: Record<string, string> = {
   catalog: 'plugins.maa_adapter.edit.maaCultivateImportCatalogError',
 }
 
-export function useMaaCultivateImportApi(explicitPanel?: HostPluginPanelContext) {
+export function useMaaCultivateImportApi(explicitPanel?: PluginPanelContext) {
   const panel = explicitPanel ?? usePanelContext()
   const { t } = useI18n()
 

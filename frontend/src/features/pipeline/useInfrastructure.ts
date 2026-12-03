@@ -1,18 +1,18 @@
 import { onMounted, ref, watch, type ComputedRef } from 'vue'
 import { message } from 'ant-design-vue'
-import type { Editor, HostPluginPanelContext } from '../../shared/bridge'
+import type { PluginPanelContext } from '@auto-mas/host'
+import { panelRequest } from '../../shared/panelRequest'
 import { useI18n } from '../../shared/i18n'
 import type { SelectOption } from '../../shared/types'
 
 export function useInfrastructure(options: {
-  hostPanel: HostPluginPanelContext
-  editor: Editor
+  panel: PluginPanelContext
   scriptId: ComputedRef<string>
   userId: ComputedRef<string>
   formData: any
 }) {
-  const { hostPanel, editor, scriptId, userId, formData } = options
-  const { request, report } = editor
+  const { panel, scriptId, userId, formData } = options
+  const report = (error: unknown) => panel.notify('error', error instanceof Error ? error.message : String(error))
   const { t } = useI18n()
 
   const infrastructureOptions = ref<SelectOption[]>([])
@@ -27,12 +27,13 @@ export function useInfrastructure(options: {
     try {
       const ids = { scriptId: scriptId.value, userId: userId.value }
       const [combo, sel] = await Promise.all([
-        request<{ data?: SelectOption[]; state?: string }>(
+        panelRequest<{ data?: SelectOption[]; state?: string }>(
+          panel,
           'POST',
           '/user/combox/infrastructure',
           ids
         ),
-        request<{ index?: number }>('POST', '/user/infrastructure/plan-select/get', ids),
+        panelRequest<{ index?: number }>(panel, 'POST', '/user/infrastructure/plan-select/get', ids),
       ])
       infrastructureOptions.value = combo.data ?? []
       infrastPlanState.value = (combo.state as any) ?? ''
@@ -45,14 +46,14 @@ export function useInfrastructure(options: {
   }
 
   const handleImportCustomInfrast = async () => {
-    const picked = await hostPanel.pickPath({
+    const picked = await panel.pickPath({
       mode: 'file',
       filters: [{ name: 'JSON', extensions: ['json'] }],
     })
     if (!picked.path) return
     importInfrastLoading.value = true
     try {
-      await request('POST', '/user/infrastructure', {
+      await panelRequest(panel, 'POST', '/user/infrastructure', {
         scriptId: scriptId.value,
         userId: userId.value,
         jsonFile: picked.path,
@@ -70,7 +71,7 @@ export function useInfrastructure(options: {
 
   const handleSelectInfrastPlan = async (index: number, label: string) => {
     try {
-      const res = await request<{ index: number }>('POST', '/user/infrastructure/plan-select', {
+      const res = await panelRequest<{ index: number }>(panel, 'POST', '/user/infrastructure/plan-select', {
         scriptId: scriptId.value,
         userId: userId.value,
         index,
