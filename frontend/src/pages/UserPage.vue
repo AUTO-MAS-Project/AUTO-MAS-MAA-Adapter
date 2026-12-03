@@ -2,7 +2,12 @@
   <a-form :model="formData" layout="vertical" class="maa-user-page config-form">
     <BasicInfoBlock :panel="panel" :extra-fields="['Id', 'Password', 'Server']" />
 
-    <ConfigSourceBlock :panel="panel" :show-import="false" />
+    <ConfigSourceBlock
+      :panel="panel"
+      :show-import="false"
+      :base-binding="{ group: 'Info', field: 'Base' }"
+      :quick-config-binding="{ group: 'Info', field: 'IfQuickConfig' }"
+    />
 
     <SectionCard variant="plain" :title="t('core.edit.taskConfiguration')">
       <template v-if="panel.hasBackupTargets?.value" #actions>
