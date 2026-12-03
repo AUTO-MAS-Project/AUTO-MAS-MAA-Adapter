@@ -113,6 +113,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import type { PluginPanelValue } from '@auto-mas/host'
 import { useI18n } from '../../shared/i18n'
 import { SearchOutlined } from '@ant-design/icons-vue'
 import { Modal } from 'ant-design-vue'
@@ -174,7 +175,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save: [key: string, value: unknown]
+  save: [key: string, value: PluginPanelValue]
   busy: [value: boolean]
 }>()
 

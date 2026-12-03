@@ -100,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import type { PluginPanelValue } from '@auto-mas/host'
 import { computed, ref } from 'vue'
 import { useI18n } from '../../shared/i18n'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
@@ -145,7 +146,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  save: [key: string, value: unknown]
+  save: [key: string, value: PluginPanelValue]
   back: []
 }>()
 

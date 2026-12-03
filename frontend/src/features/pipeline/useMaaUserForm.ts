@@ -1,13 +1,12 @@
-import { computed, reactive, watch } from 'vue'
-import { usePanel, type HostPluginPanelContext, type Value } from '../../shared/bridge'
+import { computed, reactive, ref, watch } from 'vue'
+import type { PluginPanelContext, PluginPanelValue } from '@auto-mas/host'
 import { getDefaultMAAUserData } from './userDefaults'
 
-export function useMaaUserForm(hostPanel: HostPluginPanelContext) {
-  const editor = usePanel(hostPanel)
-  const { config, target, disabled, commit } = editor
-
-  const scriptId = computed(() => target.value.scriptId ?? '')
-  const userId = computed(() => target.value.userId ?? '')
+export function useMaaUserForm(panel: PluginPanelContext) {
+  const pending = ref(0)
+  const loading = computed(() => panel.locked.value || panel.busy.value || pending.value > 0)
+  const scriptId = computed(() => panel.target.scriptId ?? '')
+  const userId = computed(() => panel.target.userId ?? '')
 
   const defaults = getDefaultMAAUserData()
   const formData = reactive<any>({
@@ -21,8 +20,8 @@ export function useMaaUserForm(hostPanel: HostPluginPanelContext) {
   })
 
   watch(
-    config,
-    latest => {
+    [panel.values, panel.configRevision],
+    ([latest]) => {
       const info = { ...defaults.Info, ...(latest.Info ?? {}) }
       const task = { ...defaults.Task, ...(latest.Task ?? {}) }
       const stage = { ...defaults.Stage, ...(latest.Stage ?? {}) }
@@ -39,14 +38,22 @@ export function useMaaUserForm(hostPanel: HostPluginPanelContext) {
     { immediate: true, deep: true }
   )
 
-  const handleFieldSave = async (key: string, value: any) => {
+  const handleFieldSave = async (key: string, value: PluginPanelValue) => {
     const dot = key.indexOf('.')
     if (dot === -1) return
     const group = key.slice(0, dot)
     const field = key.slice(dot + 1)
     if (formData[group]) formData[group][field] = value
-    await commit(group, { [field]: value as Value })
+    pending.value++
+    try {
+      const result = await panel.saveConfig([{ group, field, value }])
+      if (!result.ok) throw new Error(result.message || '保存失败')
+    } catch (error) {
+      panel.notify('error', error instanceof Error ? error.message : String(error))
+    } finally {
+      pending.value--
+    }
   }
 
-  return { editor, scriptId, userId, formData, loading: disabled, handleFieldSave }
+  return { scriptId, userId, formData, loading, handleFieldSave }
 }

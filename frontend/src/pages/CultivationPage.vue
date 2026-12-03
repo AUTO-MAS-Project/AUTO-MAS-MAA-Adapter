@@ -28,20 +28,22 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { HostPluginPanelContext } from '../shared/bridge'
+import { usePanel, type PluginPanelContext } from '@auto-mas/host'
 import { providePanelContext } from '../shared/panelContext'
 import CultivationView from '../features/cultivation/CultivationView.vue'
 import { useCultivationState } from '../features/cultivation/useCultivationState'
 import { useDepotState } from '../features/depot/useDepotState'
 import { useMaaUserForm } from '../features/pipeline/useMaaUserForm'
 
-const props = defineProps<{ panel: HostPluginPanelContext }>()
+const props = defineProps<{ panel: PluginPanelContext }>()
 
-providePanelContext(props.panel)
+const panel = usePanel(props.panel)
+providePanelContext(panel)
 
-const { editor, scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(props.panel)
+const { scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(panel)
 const { depotItemOptions, loadDepotItemsAndInventory } = useDepotState({
-  editor,
+  panel,
+  disabled: loading,
   scriptId,
   userId,
   formData,
@@ -63,8 +65,8 @@ const {
   importCultivateTargets,
   prepareCopilotAnalysis,
 } = useCultivationState({
-  hostPanel: props.panel,
-  editor,
+  panel,
+  disabled: loading,
   scriptId,
   userId,
   formData,
@@ -72,5 +74,5 @@ const {
   reloadDepot: loadDepotItemsAndInventory,
 })
 
-const scriptName = computed(() => props.panel.scriptName?.value || 'MAA')
+const scriptName = computed(() => panel.scriptName?.value || 'MAA')
 </script>

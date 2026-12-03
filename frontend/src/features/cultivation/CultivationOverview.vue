@@ -141,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import type { PluginPanelValue } from '@auto-mas/host'
 import { computed, onMounted } from 'vue'
 import { useI18n } from '../../shared/i18n'
 import { QuestionCircleOutlined } from '@ant-design/icons-vue'
@@ -180,7 +181,7 @@ const props = defineProps<{
   cultivatePreviewError: string
 }>()
 
-const emit = defineEmits<{ save: [key: string, value: unknown] }>()
+const emit = defineEmits<{ save: [key: string, value: PluginPanelValue] }>()
 
 const { t } = useI18n()
 

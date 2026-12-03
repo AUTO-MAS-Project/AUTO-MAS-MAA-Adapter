@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Fields, Option, Value } from '../../shared/bridge'
+import type { PluginPanelFields as Fields, PluginPanelValue as Value } from '@auto-mas/host'
+import type { SelectOption as Option } from '../../shared/types'
 import FieldInput from './FieldInput.vue'
 import { stageCodes } from './stage'
 

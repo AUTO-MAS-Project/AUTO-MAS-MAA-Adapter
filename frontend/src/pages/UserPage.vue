@@ -93,7 +93,7 @@ import {
   NotifyBlock,
   ScriptHooksBlock,
 } from '@auto-mas/blocks'
-import type { HostPluginPanelContext } from '../shared/bridge'
+import { usePanel, type PluginPanelContext } from '@auto-mas/host'
 import { useI18n } from '../shared/i18n'
 import { providePanelContext } from '../shared/panelContext'
 import { useDepotState } from '../features/depot/useDepotState'
@@ -103,12 +103,13 @@ import { useMaaUserForm } from '../features/pipeline/useMaaUserForm'
 import StageConfigSection from '../features/stage/StageConfigSection.vue'
 import { useStageState } from '../features/stage/useStageState'
 
-const props = defineProps<{ panel: HostPluginPanelContext }>()
+const props = defineProps<{ panel: PluginPanelContext }>()
 
-providePanelContext(props.panel)
+const panel = usePanel(props.panel)
+providePanelContext(panel)
 const { t } = useI18n()
 
-const { editor, scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(props.panel)
+const { scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(panel)
 const {
   stageOptions,
   appendCustomStage,
@@ -129,7 +130,7 @@ const {
   displayStage3,
   planTooltip,
   fightSummary,
-} = useStageState({ editor, scriptId, userId, formData })
+} = useStageState({ panel, scriptId, userId, formData })
 const {
   infrastructureOptions,
   infrastPlanState,
@@ -138,7 +139,7 @@ const {
   importInfrastLoading,
   handleImportCustomInfrast,
   handleSelectInfrastPlan,
-} = useInfrastructure({ hostPanel: props.panel, editor, scriptId, userId, formData })
+} = useInfrastructure({ panel, scriptId, userId, formData })
 const {
   depotItemOptions,
   depotItemOptionsLoading,
@@ -149,7 +150,7 @@ const {
   depotStageCandidatesLoading,
   depotPlanEditor,
   eventDepotPlanEditor,
-} = useDepotState({ editor, scriptId, userId, formData, handleFieldSave })
+} = useDepotState({ panel, disabled: loading, scriptId, userId, formData, handleFieldSave })
 
 const handleStageUpdate = (field: string, value: string | number) => {
   if (isPlanMode.value) return
