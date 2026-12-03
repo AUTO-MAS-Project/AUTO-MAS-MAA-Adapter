@@ -1,4 +1,5 @@
 {
+  "plugins.maa_adapter.config.Info.Tag.label": "账号标签",
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "六星招募通知",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "剿灭时限（分钟）",
   "plugins.maa_adapter.config.Run.RoutineTimeLimit.label": "日常任务时限（分钟）",
