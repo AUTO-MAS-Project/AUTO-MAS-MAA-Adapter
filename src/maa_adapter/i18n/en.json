@@ -2,6 +2,8 @@
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "Six-star recruitment notification",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "Annihilation timeout (minutes)",
   "plugins.maa_adapter.config.Run.RoutineTimeLimit.label": "Daily task timeout (minutes)",
+  "plugins.maa_adapter.config.Update.Channel.options.stable": "Stable",
+  "plugins.maa_adapter.config.Update.Channel.options.beta": "Beta",
   "plugins.maa_adapter.edit.maaAdapterSupportsEmulators": "The MAA adapter supports emulators only; use a general script for the PC version.",
   "plugins.maa_adapter.edit.maaAnnihilation": "Annihilation",
   "plugins.maa_adapter.edit.maaAnnihilationHint": "A separate MAA session that only wakes the client and runs annihilation; it does not continue into the daily tasks.",
