@@ -2,6 +2,8 @@
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "星6募集の通知",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "殲滅作戦の制限時間（分）",
   "plugins.maa_adapter.config.Run.RoutineTimeLimit.label": "日常タスクの制限時間（分）",
+  "plugins.maa_adapter.config.Update.Channel.options.stable": "安定版",
+  "plugins.maa_adapter.config.Update.Channel.options.beta": "ベータ版",
   "plugins.maa_adapter.edit.maaAdapterSupportsEmulators": "MAA 専用アダプターはエミュレーターのみ対応です。PC 版には汎用スクリプトをお使いください。",
   "plugins.maa_adapter.edit.maaAnnihilation": "殲滅作戦",
   "plugins.maa_adapter.edit.maaAnnihilationHint": "これは独立した MAA の起動で、起動と殲滅作戦のみを実行します。同じ起動で日課タスクへは進みません",

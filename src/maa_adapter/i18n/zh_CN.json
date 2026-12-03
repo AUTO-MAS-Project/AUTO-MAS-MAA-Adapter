@@ -2,6 +2,8 @@
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "六星招募通知",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "剿灭时限（分钟）",
   "plugins.maa_adapter.config.Run.RoutineTimeLimit.label": "日常任务时限（分钟）",
+  "plugins.maa_adapter.config.Update.Channel.options.stable": "稳定版",
+  "plugins.maa_adapter.config.Update.Channel.options.beta": "测试版",
   "plugins.maa_adapter.edit.maaAdapterSupportsEmulators": "MAA 专项仅支持模拟器；PC 版请使用通用脚本。",
   "plugins.maa_adapter.edit.maaAnnihilation": "剿灭作战",
   "plugins.maa_adapter.edit.maaAnnihilationHint": "这是一次独立的 MAA 启动，仅执行唤醒和剿灭作战；不会在同一次启动中继续日常任务",
