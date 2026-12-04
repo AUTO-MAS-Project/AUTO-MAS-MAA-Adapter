@@ -951,7 +951,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     data=WSTaskNoticeData(
                         level="warning",
                         message=message,
-                        messageKey="core.edit.maaCultivateSklandSyncFailed",
+                        messageKey="plugins.maa_adapter.edit.maaCultivateSklandSyncFailed",
                     ),
                 )
             return None, True, None
@@ -1007,7 +1007,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                         data=WSTaskNoticeData(
                             level="warning",
                             message=message,
-                            messageKey="core.edit.maaCultivateTargetsDeferred",
+                            messageKey="plugins.maa_adapter.edit.maaCultivateTargetsDeferred",
                         ),
                     )
             if not targets:
@@ -1042,7 +1042,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     data=WSTaskNoticeData(
                         level="warning",
                         message=message,
-                        messageKey="core.edit.maaCultivatePreparationUnavailable",
+                        messageKey="plugins.maa_adapter.edit.maaCultivatePreparationUnavailable",
                     ),
                 )
             return None, True, None
@@ -1133,7 +1133,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     data=WSTaskNoticeData(
                         level="warning",
                         message=message,
-                        messageKey="core.edit.maaCultivateAutoRaiseUnsupported",
+                        messageKey="plugins.maa_adapter.edit.maaCultivateAutoRaiseUnsupported",
                     ),
                 )
             return None
@@ -1157,7 +1157,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     data=WSTaskNoticeData(
                         level="warning",
                         message=message,
-                        messageKey="core.edit.maaCultivateAutoRaiseDataUnavailable",
+                        messageKey="plugins.maa_adapter.edit.maaCultivateAutoRaiseDataUnavailable",
                     ),
                 )
             return None

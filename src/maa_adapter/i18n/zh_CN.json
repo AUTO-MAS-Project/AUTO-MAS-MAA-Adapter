@@ -493,5 +493,14 @@
   "plugins.maa_adapter.ui.core.edit.updateTakeoverTip": "开启后，运行前尝试更新 MAA 本体与资源。检查或下载等普通失败时将告警并沿用可确认安全的当前安装继续任务，期间仍暂停 MAA 自身自动更新；安装或资源写入状态不明、更新器仍运行及主动取消时停止。无 CDK 时从 GitHub 下载，下载器跟随全局 FluxDown 设置；有 CDK 时优先 Mirror 酱。",
   "plugins.maa_adapter.ui.core.edit.updateTakeoverCdkTip": "留空使用全局 CDK；未配置 CDK 时使用 GitHub。MAA 原生配置中的加密 CDK 请填写到此处后再由 MAS 代理更新。",
   "plugins.maa_adapter.ui.core.edit.taskConfiguration": "任务配置",
-  "plugins.maa_adapter.ui.core.edit.baseConfigurationImported": "基建配置导入成功"
+  "plugins.maa_adapter.ui.core.edit.baseConfigurationImported": "基建配置导入成功",
+  "plugins.maa_adapter.scripts.type.MAA": "MAA脚本",
+  "plugins.maa_adapter.edit.maaCultivateAutoRaiseDataUnavailable": "自动培养未注入：培养数据暂时不可用，请刷新干员目录后重试；材料刷取照常执行",
+  "plugins.maa_adapter.edit.maaCultivateAutoRaiseUnsupported": "自动培养未注入：请使用 MAA v6.19.0-beta.1 或更新版本，并确认 MAA 中有「干员培养」任务；材料刷取照常执行",
+  "plugins.maa_adapter.edit.maaCultivatePreparationUnavailable": "养成数据暂时不可用，本轮养成已暂停；库存保持与理智任务继续执行",
+  "plugins.maa_adapter.edit.maaCultivateSklandSyncFailed": "森空岛练度同步失败，本轮养成已暂停；请检查网络或重新绑定森空岛，日常与库存保持照常执行",
+  "plugins.maa_adapter.edit.maaCultivateTargetsDeferred": "缺少所需练度数据的养成目标本轮暂缓并保留，其他有效目标继续执行；可同步森空岛练度后重试。",
+  "plugins.maa_adapter.comp.configureMaa": "配置 MAA",
+  "plugins.maa_adapter.scripts.mask.maaTitle": "正在进行MAA配置",
+  "plugins.maa_adapter.scripts.mask.maaDesc": "当前正在配置 MAA 脚本，请在 MAA 配置界面完成相关设置。"
 }
