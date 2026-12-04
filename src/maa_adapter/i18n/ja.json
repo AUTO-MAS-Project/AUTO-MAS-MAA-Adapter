@@ -1,4 +1,10 @@
 {
+  "plugins.maa_adapter.config.Info.Server.options.Bilibili": "Bilibili版",
+  "plugins.maa_adapter.config.Info.Server.options.Official": "中国公式サーバー",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarEN": "グローバル版（YoStarEN）",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarJP": "日本版（YoStarJP）",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarKR": "韓国版（YoStarKR）",
+  "plugins.maa_adapter.config.Info.Server.options.txwy": "繁体字版（txwy）",
   "plugins.maa_adapter.config.Info.Tag.label": "アカウントタグ",
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "星6募集の通知",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "殲滅作戦の制限時間（分）",

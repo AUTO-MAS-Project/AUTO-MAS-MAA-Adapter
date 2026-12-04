@@ -1,4 +1,10 @@
 {
+  "plugins.maa_adapter.config.Info.Server.options.Bilibili": "B服",
+  "plugins.maa_adapter.config.Info.Server.options.Official": "官服",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarEN": "国际服（YoStarEN）",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarJP": "日服（YoStarJP）",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarKR": "韩服（YoStarKR）",
+  "plugins.maa_adapter.config.Info.Server.options.txwy": "繁中服（txwy）",
   "plugins.maa_adapter.config.Info.Tag.label": "账号标签",
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "六星招募通知",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "剿灭时限（分钟）",

@@ -1,4 +1,10 @@
 {
+  "plugins.maa_adapter.config.Info.Server.options.Bilibili": "Bilibili",
+  "plugins.maa_adapter.config.Info.Server.options.Official": "Official (CN)",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarEN": "Global (YoStarEN)",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarJP": "Japan (YoStarJP)",
+  "plugins.maa_adapter.config.Info.Server.options.YoStarKR": "Korea (YoStarKR)",
+  "plugins.maa_adapter.config.Info.Server.options.txwy": "Traditional Chinese (txwy)",
   "plugins.maa_adapter.config.Info.Tag.label": "Account tags",
   "plugins.maa_adapter.config.Notify.IfSendSixStar.label": "Six-star recruitment notification",
   "plugins.maa_adapter.config.Run.AnnihilationTimeLimit.label": "Annihilation timeout (minutes)",
