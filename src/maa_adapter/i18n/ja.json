@@ -335,6 +335,7 @@
   "plugins.maa_adapter.ui.core.edit.pickCustomBaseLayout": "カスタム基地のシフトを選択してください",
   "plugins.maa_adapter.ui.core.edit.pickImport": "選んでインポート",
   "plugins.maa_adapter.ui.core.edit.pickItem": "アイテムを選択",
+  "plugins.maa_adapter.ui.core.edit.pickGameServerThis": "このアカウントがプレイするゲームサーバーを選びます",
   "plugins.maa_adapter.ui.core.edit.pickServer": "サーバーを選択してください",
   "plugins.maa_adapter.ui.core.edit.pickStage": "ステージを選択",
   "plugins.maa_adapter.ui.core.edit.pickTypeCustomStage": "カスタムステージを選択または入力",
