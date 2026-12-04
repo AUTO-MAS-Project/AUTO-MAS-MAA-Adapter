@@ -48,7 +48,7 @@
         @retry-activity="loadActivityStages(true)"
       >
         <template #fight-detail>
-          <StageConfigSection
+          <MaaStageConfig
             v-model:form-data="formData"
             :loading="loading"
             :stage-mode-options="displayStageModeOptions"
@@ -106,7 +106,7 @@ import { useDepotState } from '../features/depot/useDepotState'
 import TaskPipelineSection from '../features/pipeline/TaskPipelineSection.vue'
 import { useInfrastructure } from '../features/pipeline/useInfrastructure'
 import { useMaaUserForm } from '../features/pipeline/useMaaUserForm'
-import StageConfigSection from '../features/stage/StageConfigSection.vue'
+import MaaStageConfig from '../features/stage/MaaStageConfig.vue'
 import { useStageState } from '../features/stage/useStageState'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
