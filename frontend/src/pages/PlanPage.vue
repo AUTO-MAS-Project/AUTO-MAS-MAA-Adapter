@@ -2,7 +2,6 @@
 import { computed, ref, shallowReactive, watch, watchEffect } from 'vue'
 import { SaveOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
-import FieldInput from '../features/stage/FieldInput.vue'
 import StageFields from '../features/stage/StageFields.vue'
 import { usePanel, type PluginPanelChange, type PluginPanelContext } from '@auto-mas/host'
 import { labelWeekday, stageCodes, useStageOptions, weekdays } from '../features/stage/stage'
@@ -74,7 +73,6 @@ const groups = computed(() => {
   }
   return ['ALL']
 })
-const modes = computed(() => ['ALL', 'Weekly', 'Rotate'].map(value => ({ value, label: t(value) })))
 const group = ref('ALL')
 const customStage = ref('')
 const replacementStage = ref('')
@@ -147,28 +145,6 @@ function renameStage() {
       </template>
 
       <div class="maa-stack">
-        <a-row :gutter="[16, 0]">
-          <a-col :xs="24" :md="12">
-            <FieldInput
-              :label="t('mode')"
-              :options="modes"
-              :value="info.Mode ?? 'ALL'"
-              :readonly="disabled"
-              @change="editFields([{ group: 'Info', field: 'Mode', value: $event }])"
-            />
-          </a-col>
-          <a-col v-if="info.Mode === 'Rotate'" :xs="24" :md="12">
-            <FieldInput
-              :label="t('cycle')"
-              :value="info.RotateDays ?? 1"
-              :min="1"
-              :max="31"
-              :readonly="disabled"
-              @change="editFields([{ group: 'Info', field: 'RotateDays', value: $event }])"
-            />
-          </a-col>
-        </a-row>
-
         <a-tabs v-if="groups.length > 1" v-model:activeKey="group" size="small">
           <a-tab-pane v-for="day in groups" :key="day" :tab="groupLabel(day)" />
         </a-tabs>
