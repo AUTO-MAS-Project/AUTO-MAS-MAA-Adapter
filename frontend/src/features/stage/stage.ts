@@ -1,5 +1,7 @@
 import { shallowRef, watch } from 'vue'
-import type { Editor, Option } from '../../shared/bridge'
+import type { PluginPanelContext } from '@auto-mas/host'
+import { panelRequest } from '../../shared/panelRequest'
+import type { SelectOption as Option } from '../../shared/types'
 
 export const weekdays = [
   'Monday',
@@ -17,7 +19,12 @@ export function labelWeekday(day: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(date)
 }
 
-export function useStageOptions(editor: Editor, stageType: () => string, server: () => string) {
+export function useStageOptions(
+  panel: PluginPanelContext,
+  stageType: () => string,
+  server: () => string,
+  report: (cause: unknown) => void
+) {
   const options = shallowRef<Option[]>([])
   const cache = new Map<string, Option[]>()
   watch(
@@ -31,14 +38,14 @@ export function useStageOptions(editor: Editor, stageType: () => string, server:
       options.value = cache.get(key) ?? []
       if (!region || cache.has(key)) return
       try {
-        const response = await editor.request<{ data: Option[] }>('POST', '/stages/options', {
+        const response = await panelRequest<{ data: Option[] }>(panel, 'POST', '/stages/options', {
           type,
           server: region,
         })
         cache.set(key, response.data)
         if (current) options.value = response.data
       } catch (error) {
-        if (current) editor.report(error)
+        if (current) report(error)
       }
     },
     { immediate: true }

@@ -1,5 +1,6 @@
 import { computed, onMounted, provide, readonly, ref, type ComputedRef } from 'vue'
-import type { Editor, HostPluginPanelContext } from '../../shared/bridge'
+import type { PluginPanelContext } from '@auto-mas/host'
+import { panelRequest } from '../../shared/panelRequest'
 import type { CultivatePreviewOut, SelectOption } from '../../shared/types'
 import { useMaaCultivateDataApi, useMaaCultivateImportApi } from './api'
 import { cultivateDataRefreshKey } from './cultivateDataRefresh'
@@ -14,16 +15,15 @@ import {
 } from './cultivateTargets'
 
 export function useCultivationState(options: {
-  hostPanel: HostPluginPanelContext
-  editor: Editor
+  panel: PluginPanelContext
+  disabled: ComputedRef<boolean>
   scriptId: ComputedRef<string>
   userId: ComputedRef<string>
   formData: any
   handleFieldSave: (key: string, value: any) => Promise<void>
   reloadDepot: () => Promise<void>
 }) {
-  const { hostPanel, editor, scriptId, userId, formData, handleFieldSave, reloadDepot } = options
-  const { request, disabled } = editor
+  const { panel, disabled, scriptId, userId, formData, handleFieldSave, reloadDepot } = options
 
   const cultivateOperatorCatalog = ref<CultivateOperatorCatalogEntry[]>([])
   const cultivateOperatorOptionsLoading = ref(false)
@@ -36,15 +36,15 @@ export function useCultivationState(options: {
   const cultivatePreviewError = ref('')
   const refreshingCultivateData = ref(false)
 
-  const { refresh: refreshCultivateRemote } = useMaaCultivateDataApi(hostPanel)
-  const { parseImport } = useMaaCultivateImportApi(hostPanel)
+  const { refresh: refreshCultivateRemote } = useMaaCultivateDataApi(panel)
+  const { parseImport } = useMaaCultivateImportApi(panel)
 
   const loadCultivateOperators = async () => {
     if (!scriptId.value || !userId.value) return
     cultivateOperatorOptionsLoading.value = true
     cultivateOperatorOptionsError.value = ''
     try {
-      const res = await request<{ data: any[] }>('POST', '/maa/cultivate/operators', {
+      const res = await panelRequest<{ data: any[] }>(panel, 'POST', '/maa/cultivate/operators', {
         script: { scriptId: scriptId.value },
         userId: userId.value,
       })
@@ -60,7 +60,7 @@ export function useCultivationState(options: {
     sklandRoleLoading.value = true
     sklandRoleError.value = ''
     try {
-      const res = await request<{ data: SelectOption[] }>('POST', '/maa/cultivate/skland/bindings')
+      const res = await panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/maa/cultivate/skland/bindings')
       sklandRoleOptions.value = res.data ?? []
     } catch (e) {
       sklandRoleError.value = e instanceof Error ? e.message : String(e)
@@ -74,7 +74,8 @@ export function useCultivationState(options: {
     cultivatePreviewLoading.value = true
     cultivatePreviewError.value = ''
     try {
-      cultivatePreview.value = await request<CultivatePreviewOut>(
+      cultivatePreview.value = await panelRequest<CultivatePreviewOut>(
+        panel,
         'POST',
         '/maa/cultivate/preview',
         { scriptId: scriptId.value, userId: userId.value, targets: targetsJson }

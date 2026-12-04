@@ -193,8 +193,9 @@ def build_maa_connect_settings(
 ) -> dict[str, Any]:
     """在 ``gui.new.json`` 当前配置的 ``Gui.ConnectSettings`` 上叠加 ModAVD 需要的项。
 
-    ``current`` 原样保留其余键（``AdbPath``、``AddressHistory`` 等），只改下面这几项；
-    返回新字典，不改入参。``adb_path`` 是 modavd 报的这条安装的 adb（``modavd list`` 的 ``adb_exe``）。
+    ``current`` 原样保留其余键（``Address``、``AddressHistory`` 等），只改下面这几项；
+    返回新字典，不改入参。``adb_path`` 是 modavd 报的这条安装的 adb（``modavd list`` 的 ``adb_exe``），
+    一律写进 ``AdbPath``。
     ``native`` 为真时用 MAA 原生的 ``ModAVD`` 连接配置（见 :func:`use_native_modavd`），
     否则用假 MuMu 通道。
     """
@@ -217,12 +218,12 @@ def build_maa_connect_settings(
             }
         )
         extras[MAA_CONNECT_CONFIG] = mumu
-    if not str(settings.get("AdbPath") or "").strip():
-        # 用户的 MAA 从没配过 adb（只装了 ModAVD 的新账号）时才补 SDK 自带的 adb；
-        # 已经配了的不动——换 adb 可能和雷电 / MuMu 自带的 adb 抢 5037
-        settings["AdbPath"] = str(adb_path)
     settings.update(
         {
+            # 一律用 ModAVD 自带的 adb，不沿用用户 MAA 里配的：那份可能指向已删掉的旧模拟器，
+            # 原生连接会真的去调它，一调就失败（AUTO-MAS#2338）。MAA 进程的 adb server 已由
+            # script_process_env 指到脚本专用端口，不会和雷电 / MuMu 抢 5037；任务结束后随原生配置快照还原。
+            "AdbPath": str(adb_path),
             "AutoDetect": False,
             "AlwaysAutoDetect": False,
             "Config": connect_config,

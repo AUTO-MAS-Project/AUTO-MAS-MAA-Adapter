@@ -1,17 +1,18 @@
 import { computed, onMounted, ref, watch, type ComputedRef } from 'vue'
-import type { Editor, Option } from '../../shared/bridge'
+import type { PluginPanelContext } from '@auto-mas/host'
+import { panelRequest } from '../../shared/panelRequest'
+import type { SelectOption as Option } from '../../shared/types'
 import { useI18n } from '../../shared/i18n'
 import type { ActivityItem, SelectOption } from '../../shared/types'
 import { summarizeFight } from '../pipeline/taskSummaries'
 
 export function useStageState(options: {
-  editor: Editor
+  panel: PluginPanelContext
   scriptId: ComputedRef<string>
   userId: ComputedRef<string>
   formData: any
 }) {
-  const { editor, scriptId, userId, formData } = options
-  const { request } = editor
+  const { panel, scriptId, userId, formData } = options
   const { t } = useI18n()
 
   const stageOptions = ref<SelectOption[]>([])
@@ -31,7 +32,7 @@ export function useStageState(options: {
   const loadStageOptions = async () => {
     const server = String(formData.Info.Server || 'Official')
     try {
-      const res = await request<{ data: SelectOption[] }>('POST', '/stages/options', {
+      const res = await panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/stages/options', {
         type: 'User',
         server,
       })
@@ -49,12 +50,12 @@ export function useStageState(options: {
     activityStageLoading.value = true
     activityStageError.value = ''
     try {
-      const res = await request<{
+      const res = await panelRequest<{
         data: Record<
           string,
           { Activity?: ActivityItem[]; ActivityTemplate?: ('material' | 'orundum')[] }
         >
-      }>('POST', `/stages/overview?refresh=${refresh}`)
+      }>(panel, 'POST', `/stages/overview?refresh=${refresh}`)
       const ov = res.data?.[server]
       activityStages.value = ov?.Activity ?? []
       activityTemplate.value = ov?.ActivityTemplate ?? []
@@ -75,7 +76,8 @@ export function useStageState(options: {
   const loadPlanOptions = async () => {
     if (!scriptId.value || !userId.value) return
     try {
-      const res = await request<{ plans?: Option[] }>(
+      const res = await panelRequest<{ plans?: Option[] }>(
+        panel,
         'GET',
         `/editor/user/${scriptId.value}/${userId.value}`
       )
@@ -98,7 +100,8 @@ export function useStageState(options: {
     }
     planStatus.value = 'loading'
     try {
-      planDayFields.value = await request<Record<string, any>>(
+      planDayFields.value = await panelRequest<Record<string, any>>(
+        panel,
         'GET',
         `/editor/plan/${encodeURIComponent(mode)}/active?server=${encodeURIComponent(server)}`
       )

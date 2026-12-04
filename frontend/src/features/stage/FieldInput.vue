@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { SwitchTile } from '@auto-mas/ui'
-import type { Option, Value } from '../../shared/bridge'
+import type { PluginPanelValue as Value } from '@auto-mas/host'
+import type { SelectOption as Option } from '../../shared/types'
 
 const props = defineProps<{
   label: string
