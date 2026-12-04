@@ -73,7 +73,7 @@
       </div>
     </div>
     <NoData
-      v-else
+      v-else-if="!activityLoading && !activityError"
       :description="t('core.eventDepotPreview.noActivity')"
       :image-style="{ height: '48px' }"
     />
