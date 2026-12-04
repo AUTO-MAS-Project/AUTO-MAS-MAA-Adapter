@@ -335,6 +335,7 @@
   "plugins.maa_adapter.ui.core.edit.pickCustomBaseLayout": "Pick a custom base layout",
   "plugins.maa_adapter.ui.core.edit.pickImport": "Pick and import",
   "plugins.maa_adapter.ui.core.edit.pickItem": "Pick an item",
+  "plugins.maa_adapter.ui.core.edit.pickGameServerThis": "Pick the game server this account plays on",
   "plugins.maa_adapter.ui.core.edit.pickServer": "Pick a server",
   "plugins.maa_adapter.ui.core.edit.pickStage": "Pick a stage",
   "plugins.maa_adapter.ui.core.edit.pickTypeCustomStage": "Pick or type a custom stage",

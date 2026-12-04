@@ -1,6 +1,6 @@
 <template>
   <a-form :model="formData" layout="vertical" class="maa-user-page config-form">
-    <BasicInfoBlock :panel="panel" :extra-fields="['Id', 'Password', 'Server']" />
+    <BasicInfoBlock :panel="panel" :extra-fields="accountFields" />
 
     <ConfigSourceBlock
       :panel="panel"
@@ -90,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { HistoryOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
 import {
@@ -113,6 +114,27 @@ const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
 providePanelContext(panel)
 const { t } = useI18n()
+
+const accountFields = computed(() => [
+  {
+    field: 'Id',
+    hint: t('core.edit.usedSwitchAccountsCn'),
+    placeholder: t('core.edit.enterAccountId'),
+    grid: { xs: 12, md: 12 },
+  },
+  {
+    field: 'Password',
+    hint: t('core.edit.userSPasswordStored'),
+    placeholder: t('core.edit.passwordStoredOnlySo'),
+    grid: { xs: 12, md: 12, startRow: true },
+  },
+  {
+    field: 'Server',
+    hint: t('core.edit.pickGameServerThis'),
+    placeholder: t('core.edit.pickServer'),
+    grid: { xs: 12, md: 12, startRow: true },
+  },
+])
 
 const { scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(panel)
 const {

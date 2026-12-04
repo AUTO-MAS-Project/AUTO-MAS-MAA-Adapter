@@ -335,6 +335,7 @@
   "plugins.maa_adapter.ui.core.edit.pickCustomBaseLayout": "请选择自定义基建排班",
   "plugins.maa_adapter.ui.core.edit.pickImport": "选择并导入",
   "plugins.maa_adapter.ui.core.edit.pickItem": "选择物品",
+  "plugins.maa_adapter.ui.core.edit.pickGameServerThis": "选择账号所在的游戏服务器",
   "plugins.maa_adapter.ui.core.edit.pickServer": "请选择服务器",
   "plugins.maa_adapter.ui.core.edit.pickStage": "选择关卡",
   "plugins.maa_adapter.ui.core.edit.pickTypeCustomStage": "选择或输入自定义关卡",
