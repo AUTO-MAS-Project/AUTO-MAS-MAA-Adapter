@@ -614,7 +614,10 @@ class MaaUserConfig(UserEntry):
     ) -> None:
         """在插件内准备用户保存所需数据，再通过既有配置更新入口提交并执行信号联动。"""
         if not check_visibility or "Task" not in other.model_fields_set:
-            await super().update(cast(Self, other), check_visibility=check_visibility)
+            async with config_manager.transaction():
+                await super().update(
+                    cast(Self, other), check_visibility=check_visibility
+                )
             return
         from maa_adapter.config.script import MaaConfig
         from maa_adapter.config.user_update import prepare_user_update
@@ -629,7 +632,7 @@ class MaaUserConfig(UserEntry):
             and isinstance(values := other.__dict__[group], ConfigGroup)
         }
         guard = await prepare_user_update(cast(MaaConfig, script), self, data=data)
-        async with config_manager.execution_gate():
+        async with config_manager.transaction():
             if guard is not None:
                 guard()
             await super().update(
