@@ -90,28 +90,6 @@ export function useStageState(options: {
     }
   }
 
-  const loadActivePlanDay = async () => {
-    const mode = String(formData.Stage.StageMode ?? 'Fixed')
-    const server = String(formData.Info.Server || 'Official')
-    if (!mode || mode === 'Fixed') {
-      planStatus.value = 'idle'
-      planDayFields.value = null
-      return
-    }
-    planStatus.value = 'loading'
-    try {
-      planDayFields.value = await panelRequest<Record<string, any>>(
-        panel,
-        'GET',
-        `/editor/plan/${encodeURIComponent(mode)}/active?server=${encodeURIComponent(server)}`
-      )
-      planStatus.value = 'ready'
-    } catch {
-      planStatus.value = 'error'
-      planDayFields.value = null
-    }
-  }
-
   const displayStageModeOptions = computed(() => {
     const mode = String(formData.Stage.StageMode ?? 'Fixed')
     if (!mode || mode === 'Fixed' || stageModeOptions.value.some(opt => opt.value === mode)) {
@@ -178,22 +156,43 @@ export function useStageState(options: {
     () => {
       void loadStageOptions()
       void loadActivityStages(false)
-      void loadActivePlanDay()
     }
   )
   watch(
-    () => formData.Stage.StageMode,
-    () => {
-      void loadActivePlanDay()
-    }
+    [
+      () => String(formData.Stage.StageMode ?? 'Fixed'),
+      () => String(formData.Info.Server || 'Official'),
+    ],
+    async ([mode, server], _previous, onCleanup) => {
+      let active = true
+      onCleanup(() => {
+        active = false
+      })
+
+      planDayFields.value = null
+      if (!mode || mode === 'Fixed') {
+        planStatus.value = 'idle'
+        return
+      }
+
+      planStatus.value = 'loading'
+      try {
+        const fields = await panelRequest<Record<string, any>>(
+          panel,
+          'GET',
+          `/editor/plan/${encodeURIComponent(mode)}/active?server=${encodeURIComponent(server)}`
+        )
+        if (!active) return
+        planDayFields.value = fields
+        planStatus.value = 'ready'
+      } catch {
+        if (active) planStatus.value = 'error'
+      }
+    },
+    { immediate: true, flush: 'sync' }
   )
   onMounted(() => {
-    void Promise.all([
-      loadStageOptions(),
-      loadActivityStages(false),
-      loadPlanOptions(),
-      loadActivePlanDay(),
-    ])
+    void Promise.all([loadStageOptions(), loadActivityStages(false), loadPlanOptions()])
   })
 
   return {
