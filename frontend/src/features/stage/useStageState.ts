@@ -6,6 +6,12 @@ import { useI18n } from '../../shared/i18n'
 import type { ActivityItem, SelectOption } from '../../shared/types'
 import { summarizeFight } from '../pipeline/taskSummaries'
 
+type ActivityOverview = {
+  Activity: ActivityItem[]
+  ActivityTemplate: ('material' | 'orundum')[]
+  ActivityStatus: 'ready' | 'empty' | 'stale' | 'unavailable'
+}
+
 export function useStageState(options: {
   panel: PluginPanelContext
   scriptId: ComputedRef<string>
@@ -16,10 +22,14 @@ export function useStageState(options: {
   const { t } = useI18n()
 
   const stageOptions = ref<SelectOption[]>([])
-  const activityStages = ref<ActivityItem[]>([])
-  const activityTemplate = ref<('material' | 'orundum')[]>([])
+  const server = computed(() => String(formData.Info.Server || 'Official'))
+  const activityByServer = ref<Partial<Record<string, ActivityOverview>>>({})
+  const activity = computed(() => activityByServer.value[server.value])
+  const activityStages = computed(() => activity.value?.Activity ?? [])
+  const activityTemplate = computed(() => activity.value?.ActivityTemplate ?? [])
   const activityStageLoading = ref(false)
   const activityStageError = ref('')
+  let latestActivityRequest = 0
 
   const appendCustomStage = (code: string) => {
     const trimmed = code.trim()
@@ -46,23 +56,34 @@ export function useStageState(options: {
   }
 
   const loadActivityStages = async (refresh = false) => {
-    const server = String(formData.Info.Server || 'Official')
+    const requestedServer = server.value
+    const request = ++latestActivityRequest
+    const isCurrent = () => request === latestActivityRequest && requestedServer === server.value
     activityStageLoading.value = true
     activityStageError.value = ''
     try {
-      const res = await panelRequest<{
-        data: Record<
-          string,
-          { Activity?: ActivityItem[]; ActivityTemplate?: ('material' | 'orundum')[] }
-        >
-      }>(panel, 'POST', `/stages/overview?refresh=${refresh}`)
-      const ov = res.data?.[server]
-      activityStages.value = ov?.Activity ?? []
-      activityTemplate.value = ov?.ActivityTemplate ?? []
+      const res = await panelRequest<{ data: Record<string, ActivityOverview> }>(
+        panel,
+        'POST',
+        `/stages/overview?refresh=${refresh}`
+      )
+      if (!isCurrent()) return
+
+      for (const [region, overview] of Object.entries(res.data ?? {})) {
+        if (overview.ActivityStatus !== 'unavailable' || !activityByServer.value[region]) {
+          activityByServer.value[region] = overview
+        }
+      }
+      const overview = res.data?.[requestedServer]
+      if (!overview || overview.ActivityStatus === 'unavailable') {
+        activityStageError.value = t('core.eventDepotPreview.dataUnavailable')
+      } else if (overview.ActivityStatus === 'stale') {
+        activityStageError.value = t('core.eventDepotPreview.staleData')
+      }
     } catch (e) {
-      activityStageError.value = e instanceof Error ? e.message : String(e)
+      if (isCurrent()) activityStageError.value = e instanceof Error ? e.message : String(e)
     } finally {
-      activityStageLoading.value = false
+      if (isCurrent()) activityStageLoading.value = false
     }
   }
 
@@ -87,28 +108,6 @@ export function useStageState(options: {
       ]
     } catch {
       // 保留 Fixed 兜底
-    }
-  }
-
-  const loadActivePlanDay = async () => {
-    const mode = String(formData.Stage.StageMode ?? 'Fixed')
-    const server = String(formData.Info.Server || 'Official')
-    if (!mode || mode === 'Fixed') {
-      planStatus.value = 'idle'
-      planDayFields.value = null
-      return
-    }
-    planStatus.value = 'loading'
-    try {
-      planDayFields.value = await panelRequest<Record<string, any>>(
-        panel,
-        'GET',
-        `/editor/plan/${encodeURIComponent(mode)}/active?server=${encodeURIComponent(server)}`
-      )
-      planStatus.value = 'ready'
-    } catch {
-      planStatus.value = 'error'
-      planDayFields.value = null
     }
   }
 
@@ -173,27 +172,45 @@ export function useStageState(options: {
         })
   )
 
+  watch(server, () => {
+    void loadStageOptions()
+    void loadActivityStages(false)
+  })
   watch(
-    () => formData.Info.Server,
-    () => {
-      void loadStageOptions()
-      void loadActivityStages(false)
-      void loadActivePlanDay()
-    }
-  )
-  watch(
-    () => formData.Stage.StageMode,
-    () => {
-      void loadActivePlanDay()
-    }
+    [
+      () => String(formData.Stage.StageMode ?? 'Fixed'),
+      server,
+    ],
+    async ([mode, server], _previous, onCleanup) => {
+      let active = true
+      onCleanup(() => {
+        active = false
+      })
+
+      planDayFields.value = null
+      if (!mode || mode === 'Fixed') {
+        planStatus.value = 'idle'
+        return
+      }
+
+      planStatus.value = 'loading'
+      try {
+        const fields = await panelRequest<Record<string, any>>(
+          panel,
+          'GET',
+          `/editor/plan/${encodeURIComponent(mode)}/active?server=${encodeURIComponent(server)}`
+        )
+        if (!active) return
+        planDayFields.value = fields
+        planStatus.value = 'ready'
+      } catch {
+        if (active) planStatus.value = 'error'
+      }
+    },
+    { immediate: true, flush: 'sync' }
   )
   onMounted(() => {
-    void Promise.all([
-      loadStageOptions(),
-      loadActivityStages(false),
-      loadPlanOptions(),
-      loadActivePlanDay(),
-    ])
+    void Promise.all([loadStageOptions(), loadActivityStages(false), loadPlanOptions()])
   })
 
   return {
