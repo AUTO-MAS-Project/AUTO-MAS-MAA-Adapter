@@ -67,6 +67,7 @@ from auto_mas_core.host.utils import io as _utils_io
 
 from maa_adapter import notifications as _format_maa
 from maa_adapter import stages as stage_service
+from maa_adapter.config.fields import max_series
 from maa_adapter.config.plan import MaaPlanConfig
 from maa_adapter.constants import (
     _MAA_CULTIVATE_TASK_NAME,
@@ -1162,6 +1163,30 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 )
             return None
 
+    async def _warn_series_over_limit(
+        self, series: int, limit: int, source: str
+    ) -> None:
+        """倍率超出该账号区服上限时跳过本轮理智任务，指名账号与计划。
+
+        MaaCore 对超限倍率直接判系列非法（不会自动降级），整段理智任务随之失败。
+        这里不下发非法值、也不改写用户存下的值，只停用本次理智任务并提示。
+        """
+
+        message = (
+            f"{source}的代理倍率 {series} 超出当前区服上限 {limit}，本次理智任务已"
+            f"跳过；请把倍率改为 1~{limit}，或换用其他计划。共享计划里的原值未改动"
+        )
+        if message in self._missing_task_source_warned:
+            return
+        self._missing_task_source_warned.add(message)
+
+        logger.warning(message)
+        await Publisher.send(
+            id=self.task_info.task_id,
+            type=protocol.TASK_NOTICE,
+            data=WSTaskNoticeData(level="warning", message=message),
+        )
+
     async def _warn_missing_task_source(self, source_name: str, affected: str) -> None:
         """提示 MAA 任务队列里认不出某个原生任务，受影响的任务将按默认值运行。
 
@@ -1497,6 +1522,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 cultivate_task = None
 
         # 加载关卡号配置
+        series_source = f"账号「{self.cur_user_item.name}」"
         if self.cur_user_config.Stage.StageMode == "Fixed":
             plan_data = {
                 stage_key: getattr(self.cur_user_config.Stage, stage_key)
@@ -1507,6 +1533,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             plan = cast(
                 MaaPlanConfig, Config.PlanConfig[self.cur_user_config.Stage.StageMode]
             )
+            series_source += f"的计划表「{plan.Info.Name}」"
             plan_data = {
                 stage_key: plan.get_current_info(
                     stage_key, server=self.cur_user_config.Info.Server
@@ -1544,8 +1571,18 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 plan_data.get("MedicineNumb", 0) != 0
             )
             task_set["Fight"]["MedicineCount"] = plan_data.get("MedicineNumb", 0)
-            # 关卡配置
-            task_set["Fight"]["Series"] = int(plan_data.get("SeriesNumb", "0"))
+            # 关卡配置。共享计划按上游公开范围（1~10）存储，但外服仍只认 1~6：
+            # 超限值时不下发非法倍率，只跳过本轮理智任务并指名账号与计划，
+            # 不改共享计划里存的原值（改不改由用户决定）。
+            series_numb = int(plan_data.get("SeriesNumb", "0"))
+            series_limit = max_series(self.cur_user_config.Info.Server)
+            if self.task_dict["Fight"] and series_numb > series_limit:
+                self.task_dict["Fight"] = False
+                await self._warn_series_over_limit(
+                    series_numb, series_limit, series_source
+                )
+            else:
+                task_set["Fight"]["Series"] = series_numb
             task_set["Fight"]["StagePlan"] = [
                 (
                     ""
