@@ -43,21 +43,12 @@ export function useMaaUserForm(panel: PluginPanelContext) {
     if (dot === -1) return
     const group = key.slice(0, dot)
     const field = key.slice(dot + 1)
-    const previousValue =
-      group === 'Stage' && (field === 'StageMode' || field === 'SeriesNumb')
-        ? panel.values.value.Stage?.[field]
-        : undefined
     if (formData[group]) formData[group][field] = value
     pending.value++
     try {
       const result = await panel.saveConfig([{ group, field, value }])
       if (!result.ok) throw new Error(result.message || '保存失败')
     } catch (error) {
-      if (previousValue !== undefined) {
-        // 账号配置未保存时，撤回面板草稿中的倍率或计划选择。
-        formData[group][field] = previousValue
-        await panel.saveConfig([{ group, field, value: previousValue }], 'draft')
-      }
       panel.notify('error', error instanceof Error ? error.message : String(error))
     } finally {
       pending.value--

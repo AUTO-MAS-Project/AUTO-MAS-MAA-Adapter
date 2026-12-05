@@ -11,9 +11,9 @@ from maa_adapter.config.plugin import MaaPluginConfig
 from maa_adapter.config.user import MaaUserConfig
 from maa_adapter.plugin import Plugin as MaaPlugin
 
-from app.config import ConfigCollection, config_manager
+from app.config import config_manager
 from app.config.fields.hints import Select
-from app.core import Config, Plugin
+from app.core import Plugin
 from app.core.background_tasks import BackgroundTaskRegistry
 from app.plugin.calls import CallGate
 from app.plugin.http import HttpRegistry
@@ -129,9 +129,8 @@ def test_account_and_all_plan_stage_fields_declare_plugin_endpoint():
         assert group.model_validate({"Stage": "CUSTOM-42"}).Stage == "CUSTOM-42"
 
 
-def test_series_numb_matches_maa_proxy_multiplier_range():
-    """代理倍率沿用 MAA 公开范围：0 自动、-1 不切换、1~10 指定倍率。"""
-    for value in ("0", "1", "6", "7", "10", "-1"):
+def test_series_numb_keeps_numeric_text_and_sentinels():
+    for value in ("0", "1", "6", "7", "10", "11", "-1"):
         assert (
             MaaUserConfig.StageFields.model_validate({"SeriesNumb": value}).SeriesNumb
             == value
@@ -140,7 +139,7 @@ def test_series_numb_matches_maa_proxy_multiplier_range():
             MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": value}).SeriesNumb
             == value
         )
-    for invalid in ("11", "-2", "6.5", "", "07"):
+    for invalid in ("-2", "6.5", "", "07"):
         with pytest.raises(ValueError):
             MaaUserConfig.StageFields.model_validate({"SeriesNumb": invalid})
         with pytest.raises(ValueError):
@@ -148,34 +147,15 @@ def test_series_numb_matches_maa_proxy_multiplier_range():
 
 
 @pytest.mark.asyncio
-async def test_series_limit_preserves_saved_value_on_server_change(monkeypatch):
+async def test_account_server_and_series_can_be_updated_together():
     user = MaaUserConfig.model_validate(
-        {"Info": {"Server": "Official"}, "Stage": {"SeriesNumb": "7"}}
+        {"Info": {"Base": "shared", "Server": "Official"}, "Stage": {"SeriesNumb": "7"}}
     )
     await user.activate()
-
-    async def save(data):
-        async with config_manager.transaction():
-            await user.update(MaaUserConfig.model_validate(data))
-
-    await save({"Info": {"Server": "YoStarJP"}})
-    assert user.Stage.SeriesNumb == "7"
-
-    with pytest.raises(ValueError, match="上限 6"):
-        await save({"Stage": {"SeriesNumb": "10"}})
-    assert user.Stage.SeriesNumb == "7"
-
-    plans = ConfigCollection.build(MaaPlanConfig)
-    await plans.activate()
-    plan_id = plans.add(
-        MaaPlanConfig,
-        payload={"Info": {"Name": "活动计划"}, "ALL": {"SeriesNumb": "10"}},
+    patch = MaaUserConfig.model_validate(
+        {"Info": {"Server": "YoStarJP"}, "Stage": {"SeriesNumb": "6"}}
     )
-    await plans.commit()
-    monkeypatch.setattr(Config, "PlanConfig", plans)
-    with pytest.raises(ValueError, match="活动计划.*上限 6"):
-        await save({"Stage": {"StageMode": str(plan_id)}})
-    assert user.Stage.StageMode == "Fixed"
-
-    await save({"Stage": {"SeriesNumb": "6"}})
+    async with config_manager.transaction():
+        await user.update(patch)
+    assert user.Info.Server == "YoStarJP"
     assert user.Stage.SeriesNumb == "6"

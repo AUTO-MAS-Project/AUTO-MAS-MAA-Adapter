@@ -67,7 +67,6 @@ from auto_mas_core.host.utils import io as _utils_io
 
 from maa_adapter import notifications as _format_maa
 from maa_adapter import stages as stage_service
-from maa_adapter.config.fields import validate_series_for_server
 from maa_adapter.config.plan import MaaPlanConfig
 from maa_adapter.constants import (
     _MAA_CULTIVATE_TASK_NAME,
@@ -1498,7 +1497,6 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 cultivate_task = None
 
         # 加载关卡号配置
-        series_source = f"账号「{self.cur_user_item.name}」"
         if self.cur_user_config.Stage.StageMode == "Fixed":
             plan_data = {
                 stage_key: getattr(self.cur_user_config.Stage, stage_key)
@@ -1509,7 +1507,6 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             plan = cast(
                 MaaPlanConfig, Config.PlanConfig[self.cur_user_config.Stage.StageMode]
             )
-            series_source += f"的计划表「{plan.Info.Name}」"
             plan_data = {
                 stage_key: plan.get_current_info(
                     stage_key, server=self.cur_user_config.Info.Server
@@ -1548,12 +1545,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             )
             task_set["Fight"]["MedicineCount"] = plan_data.get("MedicineNumb", 0)
             # 关卡配置
-            series = plan_data["SeriesNumb"]
-            if self.task_dict["Fight"]:
-                validate_series_for_server(
-                    series, self.cur_user_config.Info.Server, source=series_source
-                )
-            task_set["Fight"]["Series"] = int(series)
+            task_set["Fight"]["Series"] = int(plan_data.get("SeriesNumb", "0"))
             task_set["Fight"]["StagePlan"] = [
                 (
                     ""

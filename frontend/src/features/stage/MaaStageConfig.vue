@@ -98,8 +98,8 @@
           <a-select
             v-else
             :value="displaySeriesNumb"
-            :options="seriesOptions(maxSeries ?? 0, t('core.edit.seriesAuto'), t('core.edit.doNotSwitch'))"
-            :disabled="loading || maxSeries === undefined"
+            :options="seriesOptions(maxSeries, t('core.edit.seriesAuto'), t('core.edit.doNotSwitch'))"
+            :disabled="loading"
             @update:value="$emit('update-series-numb', $event)"
           />
         </a-form-item>
@@ -271,7 +271,7 @@ const props = defineProps<{
   planStatus: 'idle' | 'loading' | 'ready' | 'error'
   displayMedicineNumb: number
   displaySeriesNumb: string
-  maxSeries?: number
+  maxSeries: number
   displayStage: string
   displayStage1: string
   displayStage2: string
@@ -285,7 +285,7 @@ const props = defineProps<{
 }>()
 
 const seriesOutOfRange = computed(
-  () => props.maxSeries !== undefined && Number(props.displaySeriesNumb) > props.maxSeries
+  () => Number(props.displaySeriesNumb) > props.maxSeries
 )
 
 const emit = defineEmits<{

@@ -9,13 +9,13 @@ const props = defineProps<{
   values: Fields
   options: Option[]
   readonly?: boolean
-  maxSeries?: number
+  maxSeries: number
   t: (key: string) => string
 }>()
 defineEmits<{ change: [field: string, value: Value] }>()
 
 const series = computed(() =>
-  seriesOptions(props.maxSeries ?? 0, props.t('seriesAuto'), props.t('notSwitch'))
+  seriesOptions(props.maxSeries, props.t('seriesAuto'), props.t('notSwitch'))
 )
 </script>
 
@@ -36,7 +36,7 @@ const series = computed(() =>
         :label="t('SeriesNumb')"
         :value="values.SeriesNumb"
         :options="series"
-        :readonly="readonly || maxSeries === undefined"
+        :readonly="readonly"
         @change="$emit('change', 'SeriesNumb', $event)"
       />
     </a-col>
