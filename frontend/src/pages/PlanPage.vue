@@ -5,7 +5,7 @@ import { SectionCard } from '@auto-mas/ui'
 import FieldInput from '../features/stage/FieldInput.vue'
 import StageFields from '../features/stage/StageFields.vue'
 import { usePanel, type PluginPanelChange, type PluginPanelContext } from '@auto-mas/host'
-import { labelWeekday, stageCodes, useStageOptions, weekdays } from '../features/stage/stage'
+import { labelWeekday, stageCodes, useSeriesLimits, useStageOptions, weekdays } from '../features/stage/stage'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
@@ -83,6 +83,7 @@ watchEffect(() => {
   if (!groups.value.includes(group.value)) group.value = groups.value[0]
 })
 
+const seriesLimits = useSeriesLimits(panel)
 const options = useStageOptions(
   panel,
   () => (weekdays.includes(group.value) ? group.value : 'ALL'),
@@ -177,6 +178,7 @@ function renameStage() {
           v-if="config[group]"
           :values="config[group]"
           :options="options"
+          :max-series="seriesLimits?.plan"
           :readonly="disabled"
           :t="t"
           @change="(field, value) => editFields([{ group, field, value }])"
