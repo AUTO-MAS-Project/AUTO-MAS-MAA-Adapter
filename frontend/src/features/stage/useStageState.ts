@@ -160,16 +160,20 @@ export function useStageState(options: {
   const fightSummary = computed(() =>
     isPlanMode.value && (!planDayFields.value || planStatus.value !== 'ready')
       ? ''
-      : summarizeFight({
-          enabled: Boolean(formData.Task.IfFight),
-          planLabel: isPlanMode.value
-            ? displayStageModeOptions.value.find(opt => opt.value === formData.Stage.StageMode)
-                ?.label || ''
-            : '',
-          stage: displayStage.value,
-          series: displaySeriesNumb.value,
-          medicine: displayMedicineNumb.value,
-        })
+      : summarizeFight(
+          {
+            enabled: Boolean(formData.Task.IfFight),
+            planLabel: isPlanMode.value
+              ? displayStageModeOptions.value.find(
+                  opt => opt.value === formData.Stage.StageMode
+                )?.label || ''
+              : '',
+            stage: displayStage.value,
+            series: displaySeriesNumb.value,
+            medicine: displayMedicineNumb.value,
+          },
+          t
+        )
   )
 
   watch(server, () => {

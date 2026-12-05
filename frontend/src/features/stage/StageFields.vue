@@ -15,7 +15,7 @@ defineEmits<{ change: [field: string, value: Value] }>()
 
 // 与 MAA 原生下拉一致：0 显示 AUTO（自动识别倍率），-1 为不改动游戏内倍率，1~10 为指定倍率。
 const series = computed(() => [
-  { value: '0', label: 'AUTO' },
+  { value: '0', label: props.t('seriesAuto') },
   ...['10', '9', '8', '7', '6', '5', '4', '3', '2', '1'].map(value => ({
     label: value,
     value,
