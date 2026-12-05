@@ -184,8 +184,9 @@ from maa_adapter.tasks.policy import (
     _current_month_marker,
     _current_week_marker,
     _should_run_annihilation,
-    other_sanity_ran,
+    cultivate_ran,
     run_counts_as_proxy,
+    sanity_ran,
 )
 from maa_adapter.updates.software.package import (
     read_pending_update,
@@ -248,6 +249,13 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         # 本轮理智任务因代理倍率超出区服上限被跳过：其他任务照常跑，但这一轮
         # 不能算作完成代理，否则结算会加次数、扣剩余天数。
         self._series_over_limit_skipped = False
+        # 本轮是否真的下发了养成材料刷取任务（自带刷取计划，不依赖库存保持开关）。
+        # 与库存保持任务同名，用它区分完成信号来自哪一边。
+        self._cultivate_farming_injected = False
+        # 该刷取任务是否在 MAA 日志里出现了完成信号。入队不代表跑完：任务可能
+        # 因库存缓存覆写失败被禁用，或中途失败，都不该算作本轮消耗过理智。
+        # 一旦确认就留到本阶段结束，后续补跑非体力任务不再下发也不会被清掉。
+        self._cultivate_farming_completed = False
         # 无时段排班表本轮注入的班次：同一账号的多次重试都注入这一个值，
         # 基建换班完成后只把账号配置里的指针推进一次
         self._infrast_plan_index: int | None = None
@@ -383,6 +391,8 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             self._failed_extra_tasks.clear()
             self._non_sanity_retry = False
             self._series_over_limit_skipped = False
+            self._cultivate_farming_injected = False
+            self._cultivate_farming_completed = False
             await self.cur_user_item.set_state(
                 status=f"运行 - {MAA_RUN_MOOD_BOOK[self.phase]}"
             )
@@ -518,6 +528,9 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 self._log_updates = asyncio.Queue(maxsize=1)
 
                 maa_log = "".join(self.cur_user_log.content)
+                # 每次尝试收尾都核对养成刷取（与库存保持同名，只能靠完成行确认，
+                # 被禁用或中途失败不会出现该行），失败后补跑非体力任务也不丢结果。
+                self._record_cultivate_completion(maa_log)
                 managed_tasks = (
                     not self.native_base and self.cur_user_config.Info.IfQuickConfig
                 )
@@ -540,7 +553,11 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     self.run_book[self.phase] = run_counts_as_proxy(
                         failed_sanity_tasks=self._failed_sanity_tasks,
                         series_skipped=self._series_over_limit_skipped,
-                        other_sanity_running=other_sanity_ran(self.task_dict),
+                        other_sanity_completed=sanity_ran(
+                            stock_completed=self._stock_depot_completed,
+                            event_completed=self._event_depot_completed,
+                            cultivate_ran=self._cultivate_farming_completed,
+                        ),
                     )
                     logger.info(f"账号: {self.cur_user_uid} - MAA进程完成代理任务")
                     await self.script_info.set_log(
@@ -1744,6 +1761,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             if task_type == "StartUp" and cultivate_task is not None:
                 # 没有普通库存参与时，养成备料仍位于活动阶段之后。
                 task_queue.append(cultivate_task)
+                self._cultivate_farming_injected = True
 
         # 绿票商店走 MAA 的自定义任务，本模式下队列里只有它和开始唤醒
         if self.phase == "GreenTicketStore":
@@ -2023,6 +2041,19 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             logger.info(
                 f"账号 {self.cur_user_item.name} 的 MAA 配置变更已回写存档: {name}"
             )
+
+    def _record_cultivate_completion(self, maa_log: str) -> None:
+        """按单次尝试的日志累计养成刷取的完成确认。
+
+        MAA 明确失败后只补跑非体力任务，下一轮不再下发养成，新的日志里也就
+        没有完成行；确认结果必须跨尝试保留，否则养成刷完、基建补跑成功的那天
+        会被判成没代理。
+        """
+
+        self._cultivate_farming_completed = (
+            self._cultivate_farming_completed
+            or cultivate_ran(maa_log, injected=self._cultivate_farming_injected)
+        )
 
     async def check_log(self, log_content: list[str], latest_time: datetime) -> None:
         """日志回调"""
@@ -2443,7 +2474,11 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             await self.cur_user_item.set_state(status="完成")
             logger.success(f"账号 {self.cur_user_uid} 的自动代理任务已完成")
         else:
-            if self._series_over_limit_skipped and not other_sanity_ran(self.task_dict):
+            if self._series_over_limit_skipped and not sanity_ran(
+                stock_completed=self._stock_depot_completed,
+                event_completed=self._event_depot_completed,
+                cultivate_ran=self._cultivate_farming_completed,
+            ):
                 # 本轮只跑过唤醒等非理智任务，理智没花：不算完成，也不能加次数/扣天数。
                 # 状态沿用框架既有的「异常」——前端有对应标签与配色，遥测按失败统计，
                 # AutoProxyWorker 也能落到 failed；具体原因写日志，配合前面的提示

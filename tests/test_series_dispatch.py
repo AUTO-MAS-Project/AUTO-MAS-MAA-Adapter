@@ -38,6 +38,10 @@ def _make_stub(series: str, server: str):
     stub._failed_sanity_tasks = set()
     stub._failed_extra_tasks = set()
     stub._series_over_limit_skipped = False
+    stub._cultivate_farming_injected = False
+    stub._cultivate_farming_completed = False
+    stub._stock_depot_completed = False
+    stub._event_depot_completed = False
     stub._stock_depot_completed = False
     stub._event_depot_completed = False
     stub._cultivate_auto_raise_injected = False
@@ -188,7 +192,7 @@ async def test_skipped_series_marks_run_as_not_completed(
     扣剩余天数。这里断言跳过标记被置位，并走一遍纯判定函数验证结果。
     """
 
-    from maa_adapter.tasks.policy import other_sanity_ran, run_counts_as_proxy
+    from maa_adapter.tasks.policy import run_counts_as_proxy
 
     plan_registry("7")
     stub = _make_stub("7", "YoStarJP")
@@ -199,12 +203,12 @@ async def test_skipped_series_marks_run_as_not_completed(
     assert stub._warn_series_over_limit.await_count == 1
     # 理智任务没有被下发
     assert stub.task_dict["Fight"] is False
-    # 结算判据：有跳过标记时不算完成（次数不增、天数不扣）
+    # 结算判据：没有完成信号时不算完成（次数不增、天数不扣）
     assert (
         run_counts_as_proxy(
             failed_sanity_tasks=stub._failed_sanity_tasks,
             series_skipped=stub._series_over_limit_skipped,
-            other_sanity_running=other_sanity_ran(stub.task_dict),
+            other_sanity_completed=False,
         )
         is False
     )
@@ -219,7 +223,7 @@ def test_run_counts_as_proxy_matrix():
         params = {
             "failed_sanity_tasks": set(),
             "series_skipped": False,
-            "other_sanity_running": False,
+            "other_sanity_completed": False,
         }
         params.update(kwargs)
         return run_counts_as_proxy(**params)
@@ -227,26 +231,203 @@ def test_run_counts_as_proxy_matrix():
     assert counts() is True
     assert counts(failed_sanity_tasks={"Fight"}) is False
     assert counts(series_skipped=True) is False
-    # 库存保持等仍消耗理智时，这一天照常算代理过
-    assert counts(series_skipped=True, other_sanity_running=True) is True
+    # 库存保持等确实跑完时，这一天照常算代理过
+    assert counts(series_skipped=True, other_sanity_completed=True) is True
     assert (
         counts(
             failed_sanity_tasks={"Fight"},
             series_skipped=True,
-            other_sanity_running=True,
+            other_sanity_completed=True,
         )
         is False
     )
 
 
-def test_other_sanity_ran_detects_injected_sanity_tasks():
-    """库存保持 / 活动关均衡理智参与本轮时，倍率超限不应把这天判成未代理。"""
+def test_sanity_ran_requires_completion_signals():
+    """完成判据只看完成信号，不看「是否入队」。"""
 
-    from maa_adapter.tasks.policy import other_sanity_ran
+    from maa_adapter.tasks.policy import sanity_ran
 
-    assert other_sanity_ran({"Fight": False, "DepotMaintain": False}) is False
-    assert other_sanity_ran({"Fight": False, "EventDepotMaintain": False}) is False
-    # 缺失键（非 Routine 阶段或未构建队列）按未参与处理
-    assert other_sanity_ran({}) is False
-    assert other_sanity_ran({"Fight": False, "DepotMaintain": True}) is True
-    assert other_sanity_ran({"Fight": False, "EventDepotMaintain": True}) is True
+    def ran(stock=False, event=False, cultivate=False):
+        return sanity_ran(
+            stock_completed=stock,
+            event_completed=event,
+            cultivate_ran=cultivate,
+        )
+
+    assert ran() is False
+    assert ran(stock=True) is True
+    assert ran(event=True) is True
+    assert ran(cultivate=True) is True
+
+
+def test_cultivate_ran_requires_injection_and_completion_line():
+    """养成刷取与库存保持同名：没下发不采信，没完成行也不算。"""
+
+    from maa_adapter.tasks.policy import cultivate_ran
+
+    completed_line = "完成任务: 库存保持与干员养成"
+    # 没有下发养成刷取时，即使日志里有同名完成行（那是库存保持）也不采信
+    assert cultivate_ran(completed_line, injected=False) is False
+    # 下发后被禁用或中途失败：日志里没有该完成行
+    assert cultivate_ran("完成任务: 开始唤醒", injected=True) is False
+    assert cultivate_ran(completed_line, injected=True) is True
+
+
+def test_cultivate_ran_accepts_suffix_variants():
+    """同名任务可能带序号或仓库识别子链后缀，内嵌在正文里的引用不算完成。"""
+
+    from maa_adapter.tasks.policy import cultivate_ran
+
+    title = "库存保持与干员养成"
+    for line in (
+        f"完成任务: {title}",
+        f"完成任务: {title} #1",
+        f"完成任务: {title} (仓库识别)",
+        f"完成任务: {title} #2 (仓库识别)",
+    ):
+        assert cultivate_ran(line, injected=True) is True, line
+    # 只出现在行中间（不是独立完成行）时不采信
+    assert cultivate_ran(f"任务出错: {title}", injected=True) is False
+    assert cultivate_ran(f"已完成任务: {title}", injected=True) is False
+    # 带时间戳前缀的日志行仍然认
+    assert (
+        cultivate_ran(f"2026-12-05 12:00:00 | INFO | 完成任务: {title}", injected=True)
+        is True
+    )
+
+
+# ── 养成材料刷取：入队 ≠ 跑完 ──────────────────────────────────────
+
+
+def _cultivate_task():
+    return {"TaskType": "DepotMaintain", "PlanList": [{"DropId": "x"}]}
+
+
+@pytest.mark.asyncio
+async def test_cultivate_farming_completed_counts(no_stage_service, plan_registry):
+    """养成刷取确实下发并跑完时，本轮算代理过。"""
+
+    from maa_adapter.tasks.policy import cultivate_ran
+
+    plan_registry("7")
+    stub = _make_stub("7", "YoStarJP")
+    stub._prepare_cultivate_injection = AsyncMock(
+        return_value=(_cultivate_task(), True, None)
+    )
+
+    gui_new_set = await _dispatch(stub)
+
+    assert stub._series_over_limit_skipped is True
+    assert stub._cultivate_farming_injected is True
+    assert any(
+        task.get("PlanList")
+        for task in gui_new_set["Configurations"]["Default"]["TaskQueue"]
+    )
+    # 模拟 MAA 日志里出现该任务的完成行
+    assert cultivate_ran(
+        "完成任务: 库存保持与干员养成", injected=stub._cultivate_farming_injected
+    )
+
+
+@pytest.mark.asyncio
+async def test_cultivate_farming_disabled_after_queue_not_counted(
+    no_stage_service, plan_registry, monkeypatch
+):
+    """评论点名的回归：养成已入队但随后被禁用，唤醒成功仍不计代理。
+
+    `_apply_depot_context` 在 `_apply_maa_quick_config` 之后执行，库存缓存覆写
+    失败时会把队列里的 DepotMaintain 项禁用，但不会清掉养成标记。结算只看
+    日志完成行，因此这种情况必须判为未跑过。
+    """
+
+    from maa_adapter.tasks import auto_proxy as auto_module
+    from maa_adapter.tasks.policy import cultivate_ran
+
+    plan_registry("7")
+    stub = _make_stub("7", "YoStarJP")
+    stub._prepare_cultivate_injection = AsyncMock(
+        return_value=(_cultivate_task(), True, None)
+    )
+
+    gui_new_set = await _dispatch(stub)
+    assert stub._cultivate_farming_injected is True
+
+    # 复现禁用：覆写失败时把队列里的 DepotMaintain 全关掉
+    for task in gui_new_set["Configurations"]["Default"]["TaskQueue"]:
+        if auto_module.task_type_of(task) == "DepotMaintain":
+            task["IsEnable"] = False
+
+    # 被禁用的任务不会有完成行
+    log = "完成任务: 开始唤醒\n任务已全部完成！"
+    assert cultivate_ran(log, injected=stub._cultivate_farming_injected) is False
+
+
+@pytest.mark.asyncio
+async def test_no_cultivate_task_means_not_counted(no_stage_service, plan_registry):
+    """养成果都已达成、没材料要刷时不会生成刷取任务，本轮仍只算唤醒。"""
+
+    from maa_adapter.tasks.policy import cultivate_ran
+
+    plan_registry("7")
+    stub = _make_stub("7", "YoStarJP")
+
+    await _dispatch(stub)
+
+    assert stub._cultivate_farming_injected is False
+    # 即使日志里出现同名完成行，那也是库存保持的，不能算作养成刷取
+    assert (
+        cultivate_ran(
+            "完成任务: 库存保持与干员养成",
+            injected=stub._cultivate_farming_injected,
+        )
+        is False
+    )
+
+
+@pytest.mark.asyncio
+async def test_cultivate_completion_survives_non_sanity_retry(
+    no_stage_service, plan_registry
+):
+    """养成刷完、基建失败，补跑基建成功：确认结果跨尝试保留，仍算代理过。"""
+
+    from maa_adapter.tasks.policy import run_counts_as_proxy, sanity_ran
+
+    plan_registry("7")
+    stub = _make_stub("7", "YoStarJP")
+    stub._prepare_cultivate_injection = AsyncMock(
+        return_value=(_cultivate_task(), True, None)
+    )
+
+    await _dispatch(stub)
+    assert stub._cultivate_farming_injected is True
+
+    # 第一次尝试：养成跑完，基建失败，整次以「部分任务执行失败」收尾
+    first_log = (
+        "完成任务: 开始唤醒\n"
+        "完成任务: 库存保持与干员养成\n"
+        "任务出错: 基建换班\n"
+        "任务已结束，以下任务出现错误：基建换班"
+    )
+    AutoProxyTask._record_cultivate_completion(stub, first_log)
+    assert stub._cultivate_farming_completed is True
+
+    # 第二次尝试只补跑非体力任务，不再下发养成，日志里没有那条完成行
+    second_log = "完成任务: 基建换班\n任务已全部完成！"
+    AutoProxyTask._record_cultivate_completion(stub, second_log)
+    assert stub._cultivate_farming_completed is True
+
+    # 结算：倍率跳过，但养成确实跑过，这一天照常算代理完成
+    assert stub._series_over_limit_skipped is True
+    assert (
+        run_counts_as_proxy(
+            failed_sanity_tasks=stub._failed_sanity_tasks,
+            series_skipped=stub._series_over_limit_skipped,
+            other_sanity_completed=sanity_ran(
+                stock_completed=stub._stock_depot_completed,
+                event_completed=stub._event_depot_completed,
+                cultivate_ran=stub._cultivate_farming_completed,
+            ),
+        )
+        is True
+    )
