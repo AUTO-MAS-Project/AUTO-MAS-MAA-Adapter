@@ -37,6 +37,7 @@ def _make_stub(series: str, server: str):
     stub._non_sanity_retry = False
     stub._failed_sanity_tasks = set()
     stub._failed_extra_tasks = set()
+    stub._series_over_limit_skipped = False
     stub._stock_depot_completed = False
     stub._event_depot_completed = False
     stub._cultivate_auto_raise_injected = False
@@ -172,3 +173,80 @@ async def test_over_limit_dispatch_never_writes_back(no_stage_service, plan_regi
 
     assert stub.task_dict["Fight"] is False
     assert _fight_task(gui_new_set).get("Series") != 7
+
+
+# ── 仅跳过理智时不能算完成代理 ────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_skipped_series_marks_run_as_not_completed(
+    no_stage_service, plan_registry
+):
+    """只选了理智、计划 7 倍、外服：有提示、不发下发，且本轮不算完成代理。
+
+    不算完成是关键：结算只有在 Annihilation 与 Routine 都为真时才加代理次数、
+    扣剩余天数。这里断言跳过标记被置位，并走一遍纯判定函数验证结果。
+    """
+
+    from maa_adapter.tasks.policy import other_sanity_ran, run_counts_as_proxy
+
+    plan_registry("7")
+    stub = _make_stub("7", "YoStarJP")
+
+    await _dispatch(stub)
+
+    assert stub._series_over_limit_skipped is True
+    assert stub._warn_series_over_limit.await_count == 1
+    # 理智任务没有被下发
+    assert stub.task_dict["Fight"] is False
+    # 结算判据：有跳过标记时不算完成（次数不增、天数不扣）
+    assert (
+        run_counts_as_proxy(
+            failed_sanity_tasks=stub._failed_sanity_tasks,
+            series_skipped=stub._series_over_limit_skipped,
+            other_sanity_running=other_sanity_ran(stub.task_dict),
+        )
+        is False
+    )
+
+
+def test_run_counts_as_proxy_matrix():
+    """完成判据：体力失败不算；倍率跳过只在没有别的理智任务时才算未完成。"""
+
+    from maa_adapter.tasks.policy import run_counts_as_proxy
+
+    def counts(**kwargs):
+        params = {
+            "failed_sanity_tasks": set(),
+            "series_skipped": False,
+            "other_sanity_running": False,
+        }
+        params.update(kwargs)
+        return run_counts_as_proxy(**params)
+
+    assert counts() is True
+    assert counts(failed_sanity_tasks={"Fight"}) is False
+    assert counts(series_skipped=True) is False
+    # 库存保持等仍消耗理智时，这一天照常算代理过
+    assert counts(series_skipped=True, other_sanity_running=True) is True
+    assert (
+        counts(
+            failed_sanity_tasks={"Fight"},
+            series_skipped=True,
+            other_sanity_running=True,
+        )
+        is False
+    )
+
+
+def test_other_sanity_ran_detects_injected_sanity_tasks():
+    """库存保持 / 活动关均衡理智参与本轮时，倍率超限不应把这天判成未代理。"""
+
+    from maa_adapter.tasks.policy import other_sanity_ran
+
+    assert other_sanity_ran({"Fight": False, "DepotMaintain": False}) is False
+    assert other_sanity_ran({"Fight": False, "EventDepotMaintain": False}) is False
+    # 缺失键（非 Routine 阶段或未构建队列）按未参与处理
+    assert other_sanity_ran({}) is False
+    assert other_sanity_ran({"Fight": False, "DepotMaintain": True}) is True
+    assert other_sanity_ran({"Fight": False, "EventDepotMaintain": True}) is True

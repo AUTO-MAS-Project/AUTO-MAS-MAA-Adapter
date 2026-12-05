@@ -55,3 +55,29 @@ def _should_run_annihilation(
     if completed_week == _current_week_marker(now):
         return False
     return now.weekday() >= getattr(calendar, start_weekday.upper())
+
+
+#: 除理智任务外还会消耗理智的 MAS 任务：它们跑成功同样算代理过。
+_MAA_OTHER_SANITY_TASKS = ("DepotMaintain", "EventDepotMaintain")
+
+
+def other_sanity_ran(task_dict: dict[str, bool]) -> bool:
+    """本轮是否还有别的理智任务实际参与（库存保持、活动关均衡理智）。"""
+
+    return any(task_dict.get(name) for name in _MAA_OTHER_SANITY_TASKS)
+
+
+def run_counts_as_proxy(
+    *, failed_sanity_tasks: set[str], series_skipped: bool, other_sanity_running: bool
+) -> bool:
+    """本轮理智作战是否算作完成了一次代理。
+
+    有体力任务明确失败时不算。理智任务因代理倍率超出区服上限被跳过时，
+    只有「本轮没有别的理智任务在跑」才不算——那种情况只是唤醒了游戏，
+    理智一点没花，不能加代理次数或扣剩余天数；若库存保持等仍然消耗了理智，
+    这一天本来就代理过了，照常计数。
+    """
+
+    if failed_sanity_tasks:
+        return False
+    return not (series_skipped and not other_sanity_running)
