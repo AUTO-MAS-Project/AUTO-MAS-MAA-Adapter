@@ -184,6 +184,8 @@ from maa_adapter.tasks.policy import (
     _current_month_marker,
     _current_week_marker,
     _should_run_annihilation,
+    other_sanity_ran,
+    run_counts_as_proxy,
 )
 from maa_adapter.updates.software.package import (
     read_pending_update,
@@ -243,6 +245,9 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         self._failed_sanity_tasks: set[str] = set()
         self._failed_extra_tasks: set[str] = set()
         self._non_sanity_retry = False
+        # 本轮理智任务因代理倍率超出区服上限被跳过：其他任务照常跑，但这一轮
+        # 不能算作完成代理，否则结算会加次数、扣剩余天数。
+        self._series_over_limit_skipped = False
         # 无时段排班表本轮注入的班次：同一账号的多次重试都注入这一个值，
         # 基建换班完成后只把账号配置里的指针推进一次
         self._infrast_plan_index: int | None = None
@@ -377,6 +382,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             self._failed_sanity_tasks.clear()
             self._failed_extra_tasks.clear()
             self._non_sanity_retry = False
+            self._series_over_limit_skipped = False
             await self.cur_user_item.set_state(
                 status=f"运行 - {MAA_RUN_MOOD_BOOK[self.phase]}"
             )
@@ -529,7 +535,13 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
 
                 if self.cur_user_log.status == "Success!":
                     # 剩余任务成功不覆盖此前明确失败且没有重试的体力任务。
-                    self.run_book[self.phase] = not self._failed_sanity_tasks
+                    # 理智任务因倍率超出区服上限被跳过时，本轮只跑了唤醒和其他
+                    # 任务，理智没花，同样不能算完成代理（结算会加次数、扣天数）。
+                    self.run_book[self.phase] = run_counts_as_proxy(
+                        failed_sanity_tasks=self._failed_sanity_tasks,
+                        series_skipped=self._series_over_limit_skipped,
+                        other_sanity_running=other_sanity_ran(self.task_dict),
+                    )
                     logger.info(f"账号: {self.cur_user_uid} - MAA进程完成代理任务")
                     await self.script_info.set_log(
                         "检测到 MAA 完成代理任务\n正在等待相关程序结束"
@@ -1578,6 +1590,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             series_limit = max_series(self.cur_user_config.Info.Server)
             if self.task_dict["Fight"] and series_numb > series_limit:
                 self.task_dict["Fight"] = False
+                self._series_over_limit_skipped = True
                 await self._warn_series_over_limit(
                     series_numb, series_limit, series_source
                 )
@@ -2430,7 +2443,17 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             await self.cur_user_item.set_state(status="完成")
             logger.success(f"账号 {self.cur_user_uid} 的自动代理任务已完成")
         else:
-            logger.warning(f"账号 {self.cur_user_uid} 的自动代理任务未完成")
+            if self._series_over_limit_skipped and not other_sanity_ran(self.task_dict):
+                # 本轮只跑过唤醒等非理智任务，理智没花：不算完成，也不能加次数/扣天数。
+                # 状态沿用框架既有的「异常」——前端有对应标签与配色，遥测按失败统计，
+                # AutoProxyWorker 也能落到 failed；具体原因写日志，配合前面的提示
+                # 指明是哪个账号、哪个计划，新增状态值宿主并不认识。
+                logger.warning(
+                    f"账号 {self.cur_user_uid} 的自动代理任务未完成："
+                    f"代理倍率超出区服上限，理智任务已跳过"
+                )
+            else:
+                logger.warning(f"账号 {self.cur_user_uid} 的自动代理任务未完成")
             await self.cur_user_item.set_state(status="异常")
 
         if failure_shot is not None and history_records:
