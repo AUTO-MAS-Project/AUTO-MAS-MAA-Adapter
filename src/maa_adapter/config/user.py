@@ -70,7 +70,7 @@ class MaaUserConfig(UserEntry):
 
         AnnihilationCompletedWeek: Annotated[str, none_as("")] = Field(
             default_factory=lambda: "2000-W01",
-            description='剿灭达到周上限时的 ISO 周（形如 "2026-W34"）',
+            description='剿灭达到周上限或未解锁代理指挥时的 ISO 周（形如 "2026-W34"）',
         )
 
         CultivateNotice: str = Field(
