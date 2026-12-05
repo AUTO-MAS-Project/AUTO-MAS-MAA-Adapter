@@ -17,7 +17,7 @@ from auto_mas_core.host.models_config_shared import (
 )
 from pydantic import Field
 
-from maa_adapter.config.fields import StageCode
+from maa_adapter.config.fields import SeriesNumbValue, StageCode
 from maa_adapter.constants import (
     game_now,
 )
@@ -85,8 +85,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")
@@ -110,8 +110,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")
@@ -181,8 +181,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")
@@ -206,8 +206,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")
@@ -231,8 +231,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")
@@ -256,8 +256,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")
@@ -281,8 +281,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")
@@ -306,8 +306,8 @@ class MaaPlanConfig(PlanDaysConfig):
             description="吃理智药", default_factory=lambda: 0
         )
 
-        SeriesNumb: Literal["0", "6", "5", "4", "3", "2", "1", "-1"] = Field(
-            description="连战次数", default_factory=lambda: "0"
+        SeriesNumb: SeriesNumbValue = Field(
+            description="代理倍率", default_factory=lambda: "0"
         )
 
         Stage: StageCode = Field(description="关卡选择", default_factory=lambda: "-")

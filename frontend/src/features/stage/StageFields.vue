@@ -3,21 +3,20 @@ import { computed } from 'vue'
 import type { PluginPanelFields as Fields, PluginPanelValue as Value } from '@auto-mas/host'
 import type { SelectOption as Option } from '../../shared/types'
 import FieldInput from './FieldInput.vue'
-import { stageCodes } from './stage'
+import { seriesOptions, stageCodes } from './stage'
 
 const props = defineProps<{
   values: Fields
   options: Option[]
   readonly?: boolean
+  maxSeries: number
   t: (key: string) => string
 }>()
 defineEmits<{ change: [field: string, value: Value] }>()
 
-const series = computed(() => [
-  { value: '0', label: props.t('unchanged') },
-  ...['6', '5', '4', '3', '2', '1'].map(value => ({ label: value, value })),
-  { value: '-1', label: props.t('maximum') },
-])
+const series = computed(() =>
+  seriesOptions(props.maxSeries, props.t('seriesAuto'), props.t('notSwitch'))
+)
 </script>
 
 <template>
