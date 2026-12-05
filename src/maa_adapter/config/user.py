@@ -44,12 +44,7 @@ from auto_mas_core.host.task_proxy_helpers import (
 from auto_mas_core.host.utils import constants as _utils_constants
 from pydantic import Field
 
-from maa_adapter.config.fields import (
-    DepotQuotaNumb,
-    SeriesNumbValue,
-    StageCode,
-    validate_series_for_server,
-)
+from maa_adapter.config.fields import DepotQuotaNumb, SeriesNumbValue, StageCode
 from maa_adapter.config.migration import migrate_maa_stamina_pipeline
 from maa_adapter.config.plan import MaaPlanConfig
 from maa_adapter.constants import (
@@ -615,34 +610,8 @@ class MaaUserConfig(UserEntry):
         self, other: ConfigEntry, *, check_visibility: bool = True
     ) -> None:
         """在插件内准备用户保存所需数据，再通过既有配置更新入口提交并执行信号联动。"""
-        patch = cast(Self, other)
-        if check_visibility and "Stage" in patch.model_fields_set:
-            # 切服不改写已保存的倍率；重新选择倍率或计划时按补丁生效后的区服校验。
-            server = (
-                patch.Info.Server
-                if "Server" in patch.Info.model_fields_set
-                else self.Info.Server
-            )
-            if "SeriesNumb" in patch.Stage.model_fields_set:
-                validate_series_for_server(
-                    patch.Stage.SeriesNumb, server, source=f"账号「{self.Info.Name}」"
-                )
-            if (
-                "StageMode" in patch.Stage.model_fields_set
-                and (mode := patch.Stage.StageMode) != "Fixed"
-                and mode != self.Stage.StageMode
-            ):
-                from auto_mas_core import Config
-
-                plan = Config.PlanConfig.get(mode)
-                if isinstance(plan, MaaPlanConfig):
-                    validate_series_for_server(
-                        plan.get_current_info("SeriesNumb", server),
-                        server,
-                        source=f"账号「{self.Info.Name}」的计划表「{plan.Info.Name}」",
-                    )
         if not check_visibility or "Task" not in other.model_fields_set:
-            await super().update(patch, check_visibility=check_visibility)
+            await super().update(cast(Self, other), check_visibility=check_visibility)
             return
         from maa_adapter.config.script import MaaConfig
         from maa_adapter.config.user_update import prepare_user_update

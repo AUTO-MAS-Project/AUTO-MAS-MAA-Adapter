@@ -1,4 +1,4 @@
-import { onMounted, shallowRef, watch } from 'vue'
+import { shallowRef, watch } from 'vue'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { panelRequest } from '../../shared/panelRequest'
 import type { SelectOption as Option } from '../../shared/types'
@@ -14,19 +14,9 @@ export const weekdays = [
 ]
 export const stageCodes = ['Stage', 'Stage_1', 'Stage_2', 'Stage_3']
 
-type SeriesLimits = { byServer: Record<string, number>; plan: number }
-
-export function useSeriesLimits(panel: PluginPanelContext) {
-  const limits = shallowRef<SeriesLimits>()
-  onMounted(async () => {
-    try {
-      limits.value = await panelRequest<SeriesLimits>(panel, 'GET', '/editor/series-limits')
-    } catch (error) {
-      panel.notify('error', String(error))
-    }
-  })
-  return limits
-}
+// shortcut: 沿用当前区服资源上限，等 MAA 提供倍率查询接口后读取上游数据。
+export const maxSeriesForServer = (server: string) =>
+  server === 'Official' || server === 'Bilibili' ? 10 : 6
 
 export function seriesOptions(max: number, auto: string, unchanged: string) {
   return [
