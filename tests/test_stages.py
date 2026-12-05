@@ -130,7 +130,9 @@ def test_account_and_all_plan_stage_fields_declare_plugin_endpoint():
 
 
 def test_series_numb_keeps_numeric_text_and_sentinels():
-    for value in ("0", "1", "6", "7", "10", "11", "-1"):
+    """账号与共享计划都按上游公开范围存 1~10；11 及以上不许保存。"""
+
+    for value in ("0", "1", "6", "7", "10", "-1"):
         assert (
             MaaUserConfig.StageFields.model_validate({"SeriesNumb": value}).SeriesNumb
             == value
@@ -139,11 +141,22 @@ def test_series_numb_keeps_numeric_text_and_sentinels():
             MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": value}).SeriesNumb
             == value
         )
-    for invalid in ("-2", "6.5", "", "07"):
+    for invalid in ("11", "-2", "6.5", "", "07"):
         with pytest.raises(ValueError):
             MaaUserConfig.StageFields.model_validate({"SeriesNumb": invalid})
         with pytest.raises(ValueError):
             MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": invalid})
+
+
+def test_max_series_matches_server_capability():
+    """官服/B 服新倍率表 1~10，外服旧表仍是 1~6。"""
+
+    from maa_adapter.config.fields import max_series
+
+    assert max_series("Official") == 10
+    assert max_series("Bilibili") == 10
+    for server in ("YoStarEN", "YoStarJP", "YoStarKR", "txwy"):
+        assert max_series(server) == 6
 
 
 @pytest.mark.asyncio
