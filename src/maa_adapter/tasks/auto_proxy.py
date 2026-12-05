@@ -115,11 +115,13 @@ from maa_adapter.cultivate.task_builder import (
 from maa_adapter.logs import statistics as log_statistics
 from maa_adapter.logs.parsing import (
     _MAA_SANITY_TASK_NAMES,
+    _annihilation_requires_manual_clear,
     _failed_maa_sanity_tasks,
     _failed_maa_task_names,
     _has_completed_annihilation_week,
     _has_completed_sanity_task,
     _has_maa_task_failure,
+    _maa_core_log_checkpoint,
     _parse_annihilation_weekly_progress,
     _should_retry_maa,
 )
@@ -484,6 +486,12 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     if self.maa_log_path.is_file()
                     else 0
                 )
+                core_log_path = self.maa_log_path.with_name("asst.log")
+                core_log_start = (
+                    _maa_core_log_checkpoint(core_log_path)
+                    if self.phase == "Annihilation"
+                    else None
+                )
                 logger.info(f"启动MAA进程: {self.maa_exe_path}")
                 self.wait_event.clear()
                 await self.maa_process_manager.open_process(
@@ -526,7 +534,36 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     for task in failed_sanity:
                         self.task_dict[task] = False
 
-                if self.cur_user_log.status == "Success!":
+                if (
+                    core_log_start is not None
+                    and not self.run_book["Annihilation"]
+                    and self.cur_user_log.status == "MAA 部分任务执行失败"
+                    and _failed_maa_task_names(maa_log) in ({"理智作战"}, {"剿灭作战"})
+                    and await asyncio.to_thread(
+                        _annihilation_requires_manual_clear,
+                        core_log_path,
+                        core_log_start,
+                    )
+                ):
+                    message = "本期剿灭未解锁代理指挥，已跳过，请手动通关一次"
+                    await self.maa_process_manager.kill()
+                    await self.cur_user_log.set_state(status=message)
+                    await self.script_info.set_log(message)
+                    logger.warning(f"账号 {self.cur_user_item.name}：{message}")
+                    self.cur_user_config.Data.AnnihilationCompletedWeek = (
+                        _current_week_marker(game_now(self.cur_user_config.Info.Server))
+                    )
+                    await self.cur_user_config.commit()
+                    self.run_book["Annihilation"] = True
+                    await Notify.send_notice(
+                        LocalNotice(
+                            title="已跳过剿灭",
+                            message=f"账号 {self.cur_user_item.name}：{message}",
+                            ticker=message,
+                            duration_seconds=3,
+                        )
+                    )
+                elif self.cur_user_log.status == "Success!":
                     # 剩余任务成功不覆盖此前明确失败且没有重试的体力任务。
                     self.run_book[self.phase] = not self._failed_sanity_tasks
                     logger.info(f"账号: {self.cur_user_uid} - MAA进程完成代理任务")
@@ -573,6 +610,8 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     await self._finish_cultivate_round()
                 await self._sync_maa_config_updates()
 
+                if self.run_book[self.phase]:
+                    break
                 if not _should_retry_maa(
                     self.cur_user_log.status,
                     maa_log,
