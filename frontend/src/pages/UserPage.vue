@@ -57,6 +57,7 @@
             :plan-status="planStatus === 'ready' && !planDayFields ? 'error' : planStatus"
             :display-medicine-numb="displayMedicineNumb"
             :display-series-numb="displaySeriesNumb"
+            :max-series="maxSeries"
             :display-stage="displayStage"
             :display-stage1="displayStage1"
             :display-stage2="displayStage2"
@@ -151,6 +152,7 @@ const {
   planDayFields,
   displayMedicineNumb,
   displaySeriesNumb,
+  maxSeries,
   displayStage,
   displayStage1,
   displayStage2,

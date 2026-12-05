@@ -65,7 +65,11 @@
         </a-form-item>
       </a-col>
       <a-col :xs="24" :md="12" :xl="6">
-        <a-form-item name="mode">
+        <a-form-item
+          name="seriesNumb"
+          :validate-status="seriesOutOfRange ? 'error' : undefined"
+          :help="seriesOutOfRange ? t('core.edit.seriesLimitError', { max: maxSeries }) : undefined"
+        >
           <template #label>
             <FieldLabelWithHint
               :text="t('core.edit.seriesNumb')"
@@ -94,21 +98,8 @@
           <a-select
             v-else
             :value="displaySeriesNumb"
-            :options="[
-              { label: t('core.edit.seriesAuto'), value: '0' },
-              { label: '10', value: '10' },
-              { label: '9', value: '9' },
-              { label: '8', value: '8' },
-              { label: '7', value: '7' },
-              { label: '6', value: '6' },
-              { label: '5', value: '5' },
-              { label: '4', value: '4' },
-              { label: '3', value: '3' },
-              { label: '2', value: '2' },
-              { label: '1', value: '1' },
-              { label: t('core.edit.doNotSwitch'), value: '-1' },
-            ]"
-            :disabled="loading"
+            :options="seriesOptions(maxSeries ?? 0, t('core.edit.seriesAuto'), t('core.edit.doNotSwitch'))"
+            :disabled="loading || maxSeries === undefined"
             @update:value="$emit('update-series-numb', $event)"
           />
         </a-form-item>
@@ -262,10 +253,12 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from '../../shared/i18n'
 import { CalendarOutlined } from '@ant-design/icons-vue'
 import { FieldLabelWithHint } from '@auto-mas/ui'
 import StageSelector from './StageSelector.vue'
+import { seriesOptions } from './stage'
 
 const { t } = useI18n()
 
@@ -278,6 +271,7 @@ const props = defineProps<{
   planStatus: 'idle' | 'loading' | 'ready' | 'error'
   displayMedicineNumb: number
   displaySeriesNumb: string
+  maxSeries?: number
   displayStage: string
   displayStage1: string
   displayStage2: string
@@ -289,6 +283,10 @@ const props = defineProps<{
   stage2Tooltip: string
   stage3Tooltip: string
 }>()
+
+const seriesOutOfRange = computed(
+  () => props.maxSeries !== undefined && Number(props.displaySeriesNumb) > props.maxSeries
+)
 
 const emit = defineEmits<{
   'update-medicine-numb': [value: number]

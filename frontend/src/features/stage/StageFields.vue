@@ -3,25 +3,20 @@ import { computed } from 'vue'
 import type { PluginPanelFields as Fields, PluginPanelValue as Value } from '@auto-mas/host'
 import type { SelectOption as Option } from '../../shared/types'
 import FieldInput from './FieldInput.vue'
-import { stageCodes } from './stage'
+import { seriesOptions, stageCodes } from './stage'
 
 const props = defineProps<{
   values: Fields
   options: Option[]
   readonly?: boolean
+  maxSeries?: number
   t: (key: string) => string
 }>()
 defineEmits<{ change: [field: string, value: Value] }>()
 
-// 与 MAA 原生下拉一致：0 显示 AUTO（自动识别倍率），-1 为不改动游戏内倍率，1~10 为指定倍率。
-const series = computed(() => [
-  { value: '0', label: props.t('seriesAuto') },
-  ...['10', '9', '8', '7', '6', '5', '4', '3', '2', '1'].map(value => ({
-    label: value,
-    value,
-  })),
-  { value: '-1', label: props.t('notSwitch') },
-])
+const series = computed(() =>
+  seriesOptions(props.maxSeries ?? 0, props.t('seriesAuto'), props.t('notSwitch'))
+)
 </script>
 
 <template>
@@ -41,7 +36,7 @@ const series = computed(() => [
         :label="t('SeriesNumb')"
         :value="values.SeriesNumb"
         :options="series"
-        :readonly="readonly"
+        :readonly="readonly || maxSeries === undefined"
         @change="$emit('change', 'SeriesNumb', $event)"
       />
     </a-col>

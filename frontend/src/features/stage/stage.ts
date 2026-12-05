@@ -1,4 +1,4 @@
-import { shallowRef, watch } from 'vue'
+import { onMounted, shallowRef, watch } from 'vue'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { panelRequest } from '../../shared/panelRequest'
 import type { SelectOption as Option } from '../../shared/types'
@@ -13,6 +13,31 @@ export const weekdays = [
   'Sunday',
 ]
 export const stageCodes = ['Stage', 'Stage_1', 'Stage_2', 'Stage_3']
+
+type SeriesLimits = { byServer: Record<string, number>; plan: number }
+
+export function useSeriesLimits(panel: PluginPanelContext) {
+  const limits = shallowRef<SeriesLimits>()
+  onMounted(async () => {
+    try {
+      limits.value = await panelRequest<SeriesLimits>(panel, 'GET', '/editor/series-limits')
+    } catch (error) {
+      panel.notify('error', String(error))
+    }
+  })
+  return limits
+}
+
+export function seriesOptions(max: number, auto: string, unchanged: string) {
+  return [
+    { label: auto, value: '0' },
+    ...Array.from({ length: max }, (_, index) => {
+      const value = String(max - index)
+      return { label: value, value }
+    }),
+    { label: unchanged, value: '-1' },
+  ]
+}
 
 export function labelWeekday(day: string, locale: string) {
   const date = new Date(Date.UTC(2026, 0, 5 + weekdays.indexOf(day)))

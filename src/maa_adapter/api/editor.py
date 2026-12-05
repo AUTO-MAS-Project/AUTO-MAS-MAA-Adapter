@@ -8,9 +8,24 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from maa_adapter.config.access import _maa_script_config
+from maa_adapter.config.fields import max_series
 from maa_adapter.config.plan import MaaPlanConfig
+from maa_adapter.constants import ARKNIGHTS_PACKAGE_NAME
 
 router = APIRouter(prefix="/api/plugin/maa_adapter/editor", include_in_schema=False)
+
+
+class SeriesLimits(BaseModel):
+    byServer: dict[str, int]
+    plan: int
+
+
+@router.get("/series-limits")
+async def series_limits() -> SeriesLimits:
+    return SeriesLimits(
+        byServer={server: max_series(server) for server in ARKNIGHTS_PACKAGE_NAME},
+        plan=max_series(),
+    )
 
 
 class UserEditorContext(BaseModel):
