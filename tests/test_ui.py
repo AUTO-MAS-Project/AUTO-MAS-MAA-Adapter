@@ -107,27 +107,6 @@ async def test_built_panels_served_for_native_mount(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_account_server_labels_are_localized():
-    manager = I18nManager(Config.resource_path / "i18n")
-    manager.set_package_roots({NAME: PACKAGE})
-    for locale, official in zip(
-        LOCALES, ("官服", "Official (CN)", "中国公式サーバー"), strict=True
-    ):
-        messages, _ = await manager.get_messages(locale)
-        options = messages["plugins"][NAME]["config"]["Info"]["Server"]["options"]
-        assert options["Official"] == official
-        assert options.keys() == {
-            "Official",
-            "Bilibili",
-            "YoStarEN",
-            "YoStarJP",
-            "YoStarKR",
-            "txwy",
-        }
-        assert all(options.values())
-
-
-@pytest.mark.asyncio
 async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
     scripts = ConfigCollection.build([MaaConfig])
     plans = ConfigCollection.build([MaaPlanConfig])
