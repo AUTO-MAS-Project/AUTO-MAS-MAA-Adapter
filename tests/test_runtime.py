@@ -2,14 +2,32 @@
 
 import asyncio
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core import Config
 from app.models.task import TaskMode
 from maa_runtime import dispatch
 from maa_runtime import runtime as runtime
+
+
+@pytest.mark.asyncio
+async def test_account_configuration_directory_follows_maa_source(runtime):
+    user, script = runtime.user, runtime.script
+    assert Path(user.info.config_path) == runtime.install / "config"
+
+    script.Info.Path = None
+    await script.commit()
+    assert user.info.config_path == ""
+
+    user.Info.Base = "shared"
+    await user.commit()
+    assert Path(user.info.config_path) == (
+        Config.data_path / str(script.uid) / "Default" / "ConfigFile"
+    )
 
 
 @pytest.mark.asyncio
