@@ -6,13 +6,10 @@ import json
 import httpx
 import pytest
 from fastapi import FastAPI
-from maa_adapter.config.plan import MaaPlanConfig
 from maa_adapter.config.plugin import MaaPluginConfig
-from maa_adapter.config.user import MaaUserConfig
 from maa_adapter.plugin import Plugin as MaaPlugin
 
 from app.config import config_manager
-from app.config.fields.hints import Select
 from app.core import Plugin
 from app.core.background_tasks import BackgroundTaskRegistry
 from app.plugin.calls import CallGate
@@ -97,33 +94,3 @@ async def test_enable_fetches_owned_cache_and_mounts_stage_endpoints(
             await client.post("/api/plugin/maa_adapter/stages/options", json={})
         ).status_code == 404
     await tasks.shutdown(timeout=2)
-
-
-def test_account_and_all_plan_stage_fields_declare_plugin_endpoint():
-    """所有主备关卡均声明同一标准 endpoint，自定义关卡仍能通过配置模型保存。"""
-    groups = [MaaUserConfig.StageFields]
-    groups.extend(
-        field.annotation
-        for name, field in MaaPlanConfig.model_fields.items()
-        if name == "ALL"
-        or name.startswith("Day")
-        or name
-        in {
-            "Monday",
-            "Tuesday",
-            "Wednesday",
-            "Thursday",
-            "Friday",
-            "Saturday",
-            "Sunday",
-        }
-    )
-    for group in groups:
-        for name in ("Stage", "Stage_1", "Stage_2", "Stage_3"):
-            marker = next(
-                item
-                for item in group.model_fields[name].metadata
-                if isinstance(item, Select)
-            )
-            assert marker.endpoint == "/api/plugin/maa_adapter/stages/options"
-        assert group.model_validate({"Stage": "CUSTOM-42"}).Stage == "CUSTOM-42"

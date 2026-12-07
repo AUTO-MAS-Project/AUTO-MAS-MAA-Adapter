@@ -99,7 +99,7 @@ $env:AUTO_MAS_HOST_SOURCE = "D:/Dev/AUTO-MAS"
 & "$env:AUTO_MAS_HOST_SOURCE/.venv/Scripts/python.exe" -m pytest tests -q
 ```
 
-宿主侧保留更广的专项回归：`uv run --no-sync python -m pytest tests/task -k maa plugins/maa_adapter/tests -q`。
+此处覆盖 MAA 的更新、运行额度、原生配置保存和发行包。宿主继续验证插件装载与共享接口。
 
 浏览器通过 `frontend/e2e/run.mjs` 运行 `@plugins|@maa-plan-display|@maa-update`。
 进程、网络及设备边界采用隔离替身的检查不代表真实 MAA、游戏或模拟器验收。

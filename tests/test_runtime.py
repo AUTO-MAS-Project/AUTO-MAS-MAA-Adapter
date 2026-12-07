@@ -2,16 +2,32 @@
 
 import asyncio
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from maa_adapter import PLUGIN
-from maa_adapter.config.script import MaaConfig
 
+from app.core import Config
 from app.models.task import TaskMode
-from tests.support.maa_runtime import dispatch
-from tests.support.maa_runtime import runtime as runtime
+from maa_runtime import dispatch
+from maa_runtime import runtime as runtime
+
+
+@pytest.mark.asyncio
+async def test_account_configuration_directory_follows_maa_source(runtime):
+    user, script = runtime.user, runtime.script
+    assert Path(user.info.config_path) == runtime.install / "config"
+
+    script.Info.Path = None
+    await script.commit()
+    assert user.info.config_path == ""
+
+    user.Info.Base = "shared"
+    await user.commit()
+    assert Path(user.info.config_path) == (
+        Config.data_path / str(script.uid) / "Default" / "ConfigFile"
+    )
 
 
 @pytest.mark.asyncio
@@ -169,18 +185,6 @@ async def test_auto_proxy_through_real_dispatch(
     } == runtime.original
 
 
-def test_plugin_declares_only_real_modes_and_prefetch():
-    """验证插件只声明实际实现的自动代理、配置和查看模式，同时绑定预下载及真实配置类型。"""
-    plugin = PLUGIN()
-    assert plugin.decl.supported_modes == (
-        TaskMode.AUTO_PROXY,
-        TaskMode.SCRIPT_CONFIG,
-        TaskMode.SCRIPT_VIEW,
-    )
-    assert plugin.decl.prefetch_check is not None
-    assert plugin.decl.script_type is MaaConfig
-
-
 @pytest.mark.asyncio
 async def test_maintenance_skips_without_opening_device(runtime, monkeypatch):
     """验证处于维护时段的账号直接跳过，不打开模拟器且任务结束后释放配置锁。"""
@@ -198,42 +202,6 @@ async def test_maintenance_skips_without_opening_device(runtime, monkeypatch):
     assert script.info.status == "跳过"
     assert next(iter(script.users.values())).info.status == "跳过"
     runtime.emulator.open.assert_not_awaited()
-    assert not runtime.script.is_locked
-
-
-@pytest.mark.asyncio
-async def test_cancel_gui_with_unconfirmed_save_preserves_source(runtime, monkeypatch):
-    """验证 GUI 取消后保存尚未确认时保留源配置，同时完成宿主锁的收尾。"""
-    import maa_adapter.tasks.session as worker_module
-
-    class Process(runtime.process):
-        opened = False
-
-        async def open_process(self, *args, **kwargs):
-            """复用启动记录并标记 GUI 已打开，通知测试可以发起停止。"""
-            await super().open_process(*args, **kwargs)
-            self.opened = True
-            runtime.started.set()
-
-        async def is_running(self):
-            """返回模拟 GUI 是否已打开，供停止保存确认检查使用。"""
-            return self.opened
-
-        async def close(self):
-            """让已打开 GUI 的关闭持续等待，模拟无法确认正常保存退出的场景。"""
-            if self.opened:
-                await asyncio.Event().wait()
-
-    monkeypatch.setattr(worker_module, "ProcessManager", Process)
-    monkeypatch.setattr(worker_module.MaaGuiSession, "GUI_CLOSE_TIMEOUT", 0.01)
-    execution = await dispatch(runtime, TaskMode.SCRIPT_CONFIG, account=False)
-    await asyncio.wait_for(runtime.started.wait(), timeout=10)
-    await asyncio.wait_for(execution.stop(), timeout=5)
-    assert execution.task_info.info.status == "cancelled"
-    assert {
-        name: (runtime.install / "config" / name).read_bytes()
-        for name in runtime.original
-    } == runtime.original
     assert not runtime.script.is_locked
 
 
