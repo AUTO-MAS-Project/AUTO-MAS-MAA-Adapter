@@ -44,7 +44,7 @@ from auto_mas_core.host.task_proxy_helpers import (
 from auto_mas_core.host.utils import constants as _utils_constants
 from pydantic import Field
 
-from maa_adapter.config.fields import DepotQuotaNumb, StageCode
+from maa_adapter.config.fields import DepotQuotaNumb, SeriesNumbValue, StageCode
 from maa_adapter.config.migration import migrate_maa_stamina_pipeline
 from maa_adapter.config.plan import MaaPlanConfig
 from maa_adapter.constants import (
@@ -230,9 +230,9 @@ class MaaUserConfig(UserEntry):
         ] = Field(default_factory=lambda: 0, description="理智药数量")
 
         SeriesNumb: Annotated[
-            Literal["0", "6", "5", "4", "3", "2", "1", "-1"],
+            SeriesNumbValue,
             legacy(group="Info", name="SeriesNumb"),
-        ] = Field(default_factory=lambda: "0", description="连战次数")
+        ] = Field(default_factory=lambda: "0", description="代理倍率")
 
         Stage: Annotated[StageCode, legacy(group="Info", name="Stage")] = Field(
             default_factory=lambda: "-", description="主关卡"
