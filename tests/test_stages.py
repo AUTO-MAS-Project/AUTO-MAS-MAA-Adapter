@@ -10,6 +10,7 @@ from maa_adapter.config.plugin import MaaPluginConfig
 from maa_adapter.plugin import Plugin as MaaPlugin
 
 from app.config import config_manager
+from app.config.fields.hints import Select
 from app.core import Plugin
 from app.core.background_tasks import BackgroundTaskRegistry
 from app.plugin.calls import CallGate
@@ -94,3 +95,78 @@ async def test_enable_fetches_owned_cache_and_mounts_stage_endpoints(
             await client.post("/api/plugin/maa_adapter/stages/options", json={})
         ).status_code == 404
     await tasks.shutdown(timeout=2)
+
+
+def test_account_and_all_plan_stage_fields_declare_plugin_endpoint():
+    """所有主备关卡均声明同一标准 endpoint，自定义关卡仍能通过配置模型保存。"""
+    groups = [MaaUserConfig.StageFields]
+    groups.extend(
+        field.annotation
+        for name, field in MaaPlanConfig.model_fields.items()
+        if name == "ALL"
+        or name.startswith("Day")
+        or name
+        in {
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        }
+    )
+    for group in groups:
+        for name in ("Stage", "Stage_1", "Stage_2", "Stage_3"):
+            marker = next(
+                item
+                for item in group.model_fields[name].metadata
+                if isinstance(item, Select)
+            )
+            assert marker.endpoint == "/api/plugin/maa_adapter/stages/options"
+        assert group.model_validate({"Stage": "CUSTOM-42"}).Stage == "CUSTOM-42"
+
+
+def test_series_numb_keeps_numeric_text_and_sentinels():
+    """账号与共享计划都按上游公开范围存 1~10；11 及以上不许保存。"""
+
+    for value in ("0", "1", "6", "7", "10", "-1"):
+        assert (
+            MaaUserConfig.StageFields.model_validate({"SeriesNumb": value}).SeriesNumb
+            == value
+        )
+        assert (
+            MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": value}).SeriesNumb
+            == value
+        )
+    for invalid in ("11", "-2", "6.5", "", "07"):
+        with pytest.raises(ValueError):
+            MaaUserConfig.StageFields.model_validate({"SeriesNumb": invalid})
+        with pytest.raises(ValueError):
+            MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": invalid})
+
+
+def test_max_series_matches_server_capability():
+    """官服/B 服新倍率表 1~10，外服旧表仍是 1~6。"""
+
+    from maa_adapter.config.fields import max_series
+
+    assert max_series("Official") == 10
+    assert max_series("Bilibili") == 10
+    for server in ("YoStarEN", "YoStarJP", "YoStarKR", "txwy"):
+        assert max_series(server) == 6
+
+
+@pytest.mark.asyncio
+async def test_account_server_and_series_can_be_updated_together():
+    user = MaaUserConfig.model_validate(
+        {"Info": {"Base": "shared", "Server": "Official"}, "Stage": {"SeriesNumb": "7"}}
+    )
+    await user.activate()
+    patch = MaaUserConfig.model_validate(
+        {"Info": {"Server": "YoStarJP"}, "Stage": {"SeriesNumb": "6"}}
+    )
+    async with config_manager.transaction():
+        await user.update(patch)
+    assert user.Info.Server == "YoStarJP"
+    assert user.Stage.SeriesNumb == "6"

@@ -5,6 +5,7 @@ import type { SelectOption as Option } from '../../shared/types'
 import { useI18n } from '../../shared/i18n'
 import type { ActivityItem, SelectOption } from '../../shared/types'
 import { summarizeFight } from '../pipeline/taskSummaries'
+import { maxSeriesForServer } from './stage'
 
 type ActivityOverview = {
   Activity: ActivityItem[]
@@ -23,6 +24,7 @@ export function useStageState(options: {
 
   const stageOptions = ref<SelectOption[]>([])
   const server = computed(() => String(formData.Info.Server || 'Official'))
+  const maxSeries = computed(() => maxSeriesForServer(server.value))
   const activityByServer = ref<Partial<Record<string, ActivityOverview>>>({})
   const activity = computed(() => activityByServer.value[server.value])
   const activityStages = computed(() => activity.value?.Activity ?? [])
@@ -160,16 +162,20 @@ export function useStageState(options: {
   const fightSummary = computed(() =>
     isPlanMode.value && (!planDayFields.value || planStatus.value !== 'ready')
       ? ''
-      : summarizeFight({
-          enabled: Boolean(formData.Task.IfFight),
-          planLabel: isPlanMode.value
-            ? displayStageModeOptions.value.find(opt => opt.value === formData.Stage.StageMode)
-                ?.label || ''
-            : '',
-          stage: displayStage.value,
-          series: displaySeriesNumb.value,
-          medicine: displayMedicineNumb.value,
-        })
+      : summarizeFight(
+          {
+            enabled: Boolean(formData.Task.IfFight),
+            planLabel: isPlanMode.value
+              ? displayStageModeOptions.value.find(
+                  opt => opt.value === formData.Stage.StageMode
+                )?.label || ''
+              : '',
+            stage: displayStage.value,
+            series: displaySeriesNumb.value,
+            medicine: displayMedicineNumb.value,
+          },
+          t
+        )
   )
 
   watch(server, () => {
@@ -227,6 +233,7 @@ export function useStageState(options: {
     planDayFields,
     displayMedicineNumb,
     displaySeriesNumb,
+    maxSeries,
     displayStage,
     displayStage1,
     displayStage2,
