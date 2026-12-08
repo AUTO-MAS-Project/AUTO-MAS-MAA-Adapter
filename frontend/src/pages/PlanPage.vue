@@ -4,7 +4,7 @@ import { SaveOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
 import StageFields from '../features/stage/StageFields.vue'
 import { usePanel, type PluginPanelChange, type PluginPanelContext } from '@auto-mas/host'
-import { labelWeekday, stageCodes, useStageOptions, weekdays } from '../features/stage/stage'
+import { labelWeekday, maxSeriesForServer, stageCodes, useStageOptions, weekdays } from '../features/stage/stage'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
@@ -153,6 +153,7 @@ function renameStage() {
           v-if="config[group]"
           :values="config[group]"
           :options="options"
+          :max-series="maxSeriesForServer('Official')"
           :readonly="disabled"
           :t="t"
           @change="(field, value) => editFields([{ group, field, value }])"

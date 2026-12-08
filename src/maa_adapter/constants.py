@@ -68,6 +68,10 @@ MAA_TASKS_ZH = [
 ]
 """MAA_TASKS 对应的中文任务名（与 MAA_TASKS 逐位对齐）"""
 
+#: 库存保持在 MAA 日志与任务里的名字。养成材料刷取复用同一个名字，判定完成时
+#: 需要配合「本轮是否真的下发了养成刷取」区分归属。
+MAA_DEPOT_TASK_TITLE = MAA_TASKS_ZH[MAA_TASKS.index("DepotMaintain")]
+
 MAA_DEPOT_EXCLUDED_ITEM_IDS = {
     "3213",
     "3223",
