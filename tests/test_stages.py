@@ -6,7 +6,9 @@ import json
 import httpx
 import pytest
 from fastapi import FastAPI
+from maa_adapter.config.plan import MaaPlanConfig
 from maa_adapter.config.plugin import MaaPluginConfig
+from maa_adapter.config.user import MaaUserConfig
 from maa_adapter.plugin import Plugin as MaaPlugin
 
 from app.config import config_manager
