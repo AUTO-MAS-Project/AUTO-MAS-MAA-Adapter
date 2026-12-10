@@ -6,14 +6,11 @@ from shutil import copy2, copytree
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-import maa_adapter
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from maa_adapter.config.plan import MaaPlanConfig
-from maa_adapter.config.script import MaaConfig
-from maa_adapter.plugin import Plugin as Adapter
 
+import maa_adapter
 from app.api import plugin_router
 from app.api._config_editors import config_editor_context
 from app.api.plan import router as plan_router
@@ -26,6 +23,9 @@ from app.plugin.calls import CallGate
 from app.plugin.frontend import MountedFrontend
 from app.plugin.http import HttpRegistry
 from app.plugin.types import PluginState
+from maa_adapter.config.plan import MaaPlanConfig
+from maa_adapter.config.script import MaaConfig
+from maa_adapter.plugin import Plugin as Adapter
 
 NAME = "maa_adapter"
 SOURCE = Path(__file__).resolve().parents[1]
@@ -142,7 +142,10 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         ("mas", "user"),
         ("native", "script"),
     ]
-    assert ui.nativeSession == "config"
+    assert any(
+        hint["field"] == "edit_native" and hint["editable"]
+        for hint in user._get_ui_hints()["action"]
+    )
     task_hints = documents[user_id]["ui"]["hints"]["Task"]
     assert {"CultivateTargets", "DepotMaintainPlans", "EventDepotMaintainPlans"} <= {
         hint["field"] for hint in task_hints if hint["editable"]

@@ -220,16 +220,16 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
 
     mode = TaskMode.AUTO_PROXY
 
-    def __init__(self, expander, user, config):
+    def __init__(self, expander, user, config, *, device=None):
         """绑定托管、账号、模拟器与历史能力，初始化自动代理的失败截图及养成记录状态。"""
-        super().__init__(expander, user, config)
+        super().__init__(expander, user, config, device=device)
         from auto_mas_core.host.services import capture_adb
 
         self.script_config = expander.script_config
         self.accounts = expander.script_config.users
         self.capture_adb = capture_adb
         self.history = expander.history
-        self.game_update_result = expander.game_update_results.get(config.Info.Server)
+        self.game_update_result = None
         self._failure_capture = FailureCapture(stopped=lambda: self.stopped_manually)
         self.cur_user_item = self.user_info
         self.cur_user_uid = uuid.UUID(self.user_info.info.user_id)
@@ -284,6 +284,8 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
 
     async def prepare(self):
         """准备进程管理、日志观察、账号执行状态和 MAA 运行路径，装配本次自动代理所需上下文。"""
+        if self.emulator is None:
+            raise ValueError("账号未选择模拟器设备，请配置独立设备或继承托管设备")
         self.maa_process_manager = ProcessManager()
         # 本轮打开的模拟器信息；收尾补截失败画面时取 adb 地址用
         self.emulator_info: DeviceInfo | None = None
@@ -444,7 +446,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     if emulator is None:
                         raise ValueError("MAA 代理缺少已绑定的模拟器实例")
                     emulator_info = await emulator.open(
-                        game_device_id(self.script_config),
+                        game_device_id(self.cur_user_config, device=self.device),
                         ARKNIGHTS_PACKAGE_NAME[self.cur_user_config.Info.Server],
                         **mod_avd_open_kwargs(emulator, allowed=True),
                     )
@@ -479,13 +481,14 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     continue
 
                 logger.info(
-                    f"模拟器启动完成: 账号 {self.cur_user_uid} - 模式 {self.phase} - 实例 {game_device_id(self.script_config)} - ADB {emulator_info.adb_address}"
+                    f"模拟器启动完成: 账号 {self.cur_user_uid} - 模式 {self.phase} - 实例 {game_device_id(self.cur_user_config, device=self.device)} - ADB {emulator_info.adb_address}"
                 )
 
                 if Config.setting.Function.IfSilence:
                     try:
                         await emulator.setVisible(
-                            game_device_id(self.script_config), False
+                            game_device_id(self.cur_user_config, device=self.device),
+                            False,
                         )
                     except Exception as e:
                         logger.opt(exception=True).warning(f"模拟器隐藏失败: {e}")
@@ -1777,7 +1780,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         控制台端口和 adb 都问 modavd（``modavd list``；根目录可以设 ``portBase`` 换一段端口），假 MuMu
         截图组件按控制台端口找共享内存。
         """
-        index = game_device_id(self.script_config)
+        index = game_device_id(self.cur_user_config, device=self.device)
         emulator = self.emulator
         if emulator is None:
             return None
@@ -1798,7 +1801,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         server（``modavd servers`` 报的 ``script_adb_server_port``，默认 20049），不落到 5037；其余模拟器返回 ``None``，
         照旧继承 MAS 的环境。"""
         return await script_process_env(
-            self.emulator, game_device_id(self.script_config)
+            self.emulator, game_device_id(self.cur_user_config, device=self.device)
         )
 
     def _configure_maa_runtime(
@@ -1857,7 +1860,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             if emulator is None:
                 raise ValueError("无法解析所选模拟器实例，请检查模拟器配置")
             device_ref = resolve_device_ref(
-                emulator, game_device_id(self.script_config)
+                emulator, game_device_id(self.cur_user_config, device=self.device)
             )
             # 自定义管理器可无专用引用，多安装管理器仍须解析所选安装。
             if device_ref is None:

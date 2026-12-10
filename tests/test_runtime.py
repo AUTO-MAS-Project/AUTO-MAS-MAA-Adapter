@@ -7,11 +7,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from maa_runtime import dispatch
+from maa_runtime import runtime as runtime
 
 from app.core import Config
 from app.models.task import TaskMode
-from maa_runtime import dispatch
-from maa_runtime import runtime as runtime
 
 
 @pytest.mark.asyncio
@@ -57,16 +57,21 @@ async def test_session_uses_real_dispatch_and_preserves_native_config(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "outcome, check_game_update",
-    [("success", False), ("error", False), ("cancelled", False), ("success", True)],
+    "outcome, check_game_update, independent_device",
+    [
+        ("success", False, False),
+        ("error", False, False),
+        ("cancelled", False, False),
+        ("success", True, False),
+        ("success", True, True),
+    ],
 )
 async def test_auto_proxy_through_real_dispatch(
-    runtime, monkeypatch, outcome, check_game_update
+    runtime, monkeypatch, outcome, check_game_update, independent_device
 ):
     """使用受控日志驱动自动代理成功、异常或取消结果，验证真实调度及原生配置恢复。"""
     import maa_adapter.tasks.auto_proxy as auto_module
     import maa_adapter.tasks.manager as manager_module
-
     from app.core import Publisher
     from app.core.ws import protocol
     from app.models.emulator import DeviceStatus
@@ -76,6 +81,13 @@ async def test_auto_proxy_through_real_dispatch(
     maa_start_logs = []
     monitor_ready_logs = []
     runtime.script.Run.IfCheckGameUpdate = check_game_update
+    if independent_device:
+        runtime.user.game.game_id = runtime.script.game.game_id
+        runtime.user.game.device_id = runtime.script.game.device_id
+        await runtime.user.commit()
+        runtime.script.game.game_id = "-"
+        runtime.script.game.device_id = "-"
+        await runtime.script.commit()
     runtime.emulator.getStatus = AsyncMock(return_value=DeviceStatus.OFFLINE)
     monkeypatch.setattr(
         manager_module,

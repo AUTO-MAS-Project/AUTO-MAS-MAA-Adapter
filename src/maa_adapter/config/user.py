@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, ClassVar, Literal, Self, cast
 from uuid import UUID
 
-from auto_mas_core import UserEntry
+from auto_mas_core import EmulatorExpect, UserEntry
 from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigEntry,
@@ -21,6 +21,7 @@ from auto_mas_core.host.config import (
     ref,
     tz,
     ui,
+    ui_visibility,
     virtual_field,
 )
 from auto_mas_core.host.config_types import (
@@ -57,7 +58,22 @@ from maa_adapter.constants import (
 class MaaUserConfig(UserEntry):
     "MAA账号配置"
 
-    ui_native_session = "config"
+    @virtual_field("game.expect")
+    def _get_game_expect(self) -> EmulatorExpect:
+        return EmulatorExpect(
+            width=1280,
+            height=720,
+            keep_alive=True,
+            high_frame_rate=False,
+            vertical_sync=False,
+            display_fps=False,
+            auto_rotate=False,
+            vram_strategy=("auto", "perf"),
+        )
+
+    @ui_visibility("action.edit_native")
+    def _edit_native_visibility(self) -> UiVisibility:
+        return self.native_config_visibility()
 
     related_config: ClassVar = {}
     # 插件启用时注入：按区服只读缓存取当期活动关卡，未启用时没有活动标签。
@@ -611,7 +627,10 @@ class MaaUserConfig(UserEntry):
     ) -> None:
         """在插件内准备用户保存所需数据，再通过既有配置更新入口提交并执行信号联动。"""
         if not check_visibility or "Task" not in other.model_fields_set:
-            await super().update(cast(Self, other), check_visibility=check_visibility)
+            async with config_manager.transaction():
+                await super().update(
+                    cast(Self, other), check_visibility=check_visibility
+                )
             return
         from maa_adapter.config.script import MaaConfig
         from maa_adapter.config.user_update import prepare_user_update
@@ -626,7 +645,7 @@ class MaaUserConfig(UserEntry):
             and isinstance(values := other.__dict__[group], ConfigGroup)
         }
         guard = await prepare_user_update(cast(MaaConfig, script), self, data=data)
-        async with config_manager.execution_gate():
+        async with config_manager.transaction():
             if guard is not None:
                 guard()
             await super().update(

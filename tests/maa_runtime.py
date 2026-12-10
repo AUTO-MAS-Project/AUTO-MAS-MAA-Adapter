@@ -7,11 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest_asyncio
 from auto_mas_core.host.utils import io
-from maa_adapter.config.plan import MaaPlanConfig
-from maa_adapter.config.script import MaaConfig
-from maa_adapter.config.user import MaaUserConfig
-from maa_adapter.native.presets import get_maa_base_preset
-from maa_adapter.tasks.manager import MaaManager
 
 from app.config import ConfigCollection, config_manager
 from app.core import Config
@@ -27,6 +22,11 @@ from app.models.config.plugin_emulator import EmulatorDeviceEntry, EmulatorEntry
 from app.models.emulator import DeviceInfo, DeviceRef, DeviceStatus
 from app.models.task import TaskMode
 from app.plugin.base.emulator import EmulatorControl
+from maa_adapter.config.plan import MaaPlanConfig
+from maa_adapter.config.script import MaaConfig
+from maa_adapter.config.user import MaaUserConfig
+from maa_adapter.native.presets import get_maa_base_preset
+from maa_adapter.tasks.manager import MaaManager
 
 
 @pytest_asyncio.fixture
@@ -41,9 +41,8 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     device_id = games[eid].devices.add(EmulatorDeviceEntry)
     await games[eid].devices.commit()
     monkeypatch.setattr(Config, "GameConfig", games)
-    from maa_adapter.plugin import Plugin as MaaPlugin
-
     from app.core import Plugin
+    from maa_adapter.plugin import Plugin as MaaPlugin
 
     monkeypatch.setattr(Plugin, "script_types", {"maa": MaaPlugin.decl})
     scripts = ConfigCollection[ScriptEntry].build([MaaConfig], name="ScriptConfig")
@@ -83,12 +82,13 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     user = scripts[sid].users.add(
         MaaUserConfig,
         payload={
+            "game": {"game_id": "@parent"},
             "Info": {
                 "Name": "native account",
                 "Base": "native",
                 "Status": True,
                 "IfQuickConfig": False,
-            }
+            },
         },
     )
     await scripts[sid].users.commit()
@@ -191,7 +191,9 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     monkeypatch.setattr("app.task.history_core.BackgroundTaskManager", background)
     manager = _TaskManager()
     monkeypatch.setattr("app.core.task_manager.TaskManager", manager)
-    manager.plugin_expander = lambda runtime, config: MaaManager(runtime, config)
+    manager.plugin_expander = lambda runtime, config, *, device=None: MaaManager(
+        runtime, config, device=device
+    )
     state = SimpleNamespace(
         manager=manager,
         script=scripts[sid],

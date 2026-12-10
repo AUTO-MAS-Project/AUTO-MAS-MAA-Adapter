@@ -176,9 +176,9 @@ class MaaGuiSession(MaaWorkerContext):
 
     GUI_CLOSE_TIMEOUT = 10.0
 
-    def __init__(self, expander, user, config):
+    def __init__(self, expander, user, config, *, device=None):
         """绑定配置会话账号与查看模式，初始化 GUI 退出和停止保存确认状态。"""
-        super().__init__(expander, user, config)
+        super().__init__(expander, user, config, device=device)
         self.script_config = expander.script_config
         self.accounts = expander.worker_accounts(user, config)
         self.cur_user_item = user
