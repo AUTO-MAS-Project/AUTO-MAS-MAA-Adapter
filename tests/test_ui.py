@@ -142,7 +142,10 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         ("mas", "user"),
         ("native", "script"),
     ]
-    assert ui.nativeSession == "config"
+    assert any(
+        hint["field"] == "edit_native" and hint["editable"]
+        for hint in user._get_ui_hints()["action"]
+    )
     task_hints = documents[user_id]["ui"]["hints"]["Task"]
     assert {"CultivateTargets", "DepotMaintainPlans", "EventDepotMaintainPlans"} <= {
         hint["field"] for hint in task_hints if hint["editable"]
@@ -168,9 +171,8 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         prefix = f"/api/plugin/{NAME}"
-        for path in ("/api/scripts", prefix):
-            result = await client.post(f"{path}/user/combox/infrastructure", json=ids)
-            assert result.status_code == result.json()["code"] == 200
+        result = await client.post(f"{prefix}/user/combox/infrastructure", json=ids)
+        assert result.status_code == result.json()["code"] == 200
         context = await client.get(
             f"{prefix}/editor/user/{script_id}/{user_id}", headers=headers
         )

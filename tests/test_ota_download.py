@@ -5,11 +5,11 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from maa_adapter.updates import fluxdown
+
 from app.core import downloads as host_downloads
 from app.models.config import GlobalConfig
 from tests.config_support import activate_config
-
-from maa_adapter.updates import fluxdown
 
 
 @pytest.mark.asyncio

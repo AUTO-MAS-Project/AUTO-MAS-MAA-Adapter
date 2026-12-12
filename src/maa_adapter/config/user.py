@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from datetime import datetime
-from typing import Annotated, ClassVar, Literal, Self, cast
+from datetime import datetime, tzinfo
+from typing import Annotated, Any, ClassVar, Literal, Self, cast
 from uuid import UUID
 
-from auto_mas_core import UserEntry
+from auto_mas_core import EmulatorExpect, UserEntry
 from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigEntry,
@@ -21,6 +21,7 @@ from auto_mas_core.host.config import (
     ref,
     tz,
     ui,
+    ui_visibility,
     virtual_field,
 )
 from auto_mas_core.host.config_types import (
@@ -31,9 +32,6 @@ from auto_mas_core.host.config_types import (
 )
 from auto_mas_core.host.models_config_queue import Webhook
 from auto_mas_core.host.models_config_shared import (
-    _tag_notes,
-    _tag_proxy,
-    _tag_remained_days,
     none_as,
 )
 from auto_mas_core.host.task_proxy_helpers import (
@@ -41,6 +39,7 @@ from auto_mas_core.host.task_proxy_helpers import (
     CONFIG_BASE_SHARED,
     read_config_base,
 )
+from auto_mas_core.host.utils import UTC4
 from auto_mas_core.host.utils import constants as _utils_constants
 from pydantic import Field
 
@@ -54,10 +53,68 @@ from maa_adapter.constants import (
 )
 
 
+# 专项自行生成账号标签，不依赖宿主私有展示函数。
+def _tag_notes(config: Any) -> dict:
+    """备注标签。"""
+    notes = config.Info.Notes
+    return {
+        "text": (f"备注：{notes}" if len(notes) <= 20 else f"备注：{notes[:20]}..."),
+        "color": "default",
+    }
+
+
+def _tag_proxy(config: Any, label: str = "日常", tz: tzinfo = UTC4) -> dict:
+    """上次代理标签（默认使用东4区时间，tz 为游戏日时区），label 区分日常/任务文案。"""
+    if (
+        config.Data.LastProxyDate.astimezone(tz).date() == datetime.now(tz=tz).date()
+        and config.Data.ProxyTimes > 0
+    ):
+        return {"text": f"{label}：已代理{config.Data.ProxyTimes}次", "color": "green"}
+    return {"text": f"{label}：未代理", "color": "orange"}
+
+
+def _tag_remained_days(config: Any) -> dict:
+    """剩余天数标签。"""
+    remained_day = config.Info.RemainedDay
+    if remained_day == -1:
+        tag_color = "default"
+    elif remained_day == 0:
+        tag_color = "red"
+    elif remained_day <= 3:
+        tag_color = "orange"
+    elif remained_day <= 7:
+        tag_color = "yellow"
+    elif remained_day <= 30:
+        tag_color = "blue"
+    else:
+        tag_color = "green"
+    return {
+        "text": (
+            f"剩余天数：{remained_day}天" if remained_day >= 0 else "剩余天数：无期限"
+        ),
+        "color": tag_color,
+    }
+
+
 class MaaUserConfig(UserEntry):
     "MAA账号配置"
 
-    ui_native_session = "config"
+    @virtual_field("game.expect")
+    def _get_game_expect(self) -> EmulatorExpect:
+        return EmulatorExpect(
+            width=1280,
+            height=720,
+            keep_alive=True,
+            high_frame_rate=False,
+            vertical_sync=False,
+            display_fps=False,
+            auto_rotate=False,
+            vram_strategy=("auto", "perf"),
+        )
+
+    @ui_visibility("action.edit_native")
+    def _edit_native_visibility(self) -> UiVisibility:
+        return self.native_config_visibility()
 
     related_config: ClassVar = {}
     # 插件启用时注入：按区服只读缓存取当期活动关卡，未启用时没有活动标签。
@@ -611,7 +668,10 @@ class MaaUserConfig(UserEntry):
     ) -> None:
         """在插件内准备用户保存所需数据，再通过既有配置更新入口提交并执行信号联动。"""
         if not check_visibility or "Task" not in other.model_fields_set:
-            await super().update(cast(Self, other), check_visibility=check_visibility)
+            async with config_manager.transaction():
+                await super().update(
+                    cast(Self, other), check_visibility=check_visibility
+                )
             return
         from maa_adapter.config.script import MaaConfig
         from maa_adapter.config.user_update import prepare_user_update
@@ -622,11 +682,10 @@ class MaaUserConfig(UserEntry):
         data = {
             group: {field: values.__dict__[field] for field in values.model_fields_set}
             for group in other.model_fields_set
-            if group in other._cfg_group_fields
-            and isinstance(values := other.__dict__[group], ConfigGroup)
+            if isinstance(values := other.__dict__[group], ConfigGroup)
         }
         guard = await prepare_user_update(cast(MaaConfig, script), self, data=data)
-        async with config_manager.execution_gate():
+        async with config_manager.transaction():
             if guard is not None:
                 guard()
             await super().update(

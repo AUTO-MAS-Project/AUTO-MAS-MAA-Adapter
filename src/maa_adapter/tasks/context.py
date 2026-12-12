@@ -27,9 +27,9 @@ def prefetched_scope(paths):
 class MaaWorkerContext(ModeWorker):
     wait_event: asyncio.Event
 
-    def __init__(self, expander, user, config):
+    def __init__(self, expander, user, config, *, device=None):
         """绑定 L4 基础上下文，初始化账号前后脚本执行标记、日志停滞状态和待处理日志队列。"""
-        super().__init__(expander, user, config)
+        super().__init__(expander, user, config, device=device)
         self._user_scripts_started = False
         self._log_progress = {}
         self._log_updates = asyncio.Queue(maxsize=1)

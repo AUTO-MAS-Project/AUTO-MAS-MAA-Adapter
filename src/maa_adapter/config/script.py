@@ -3,7 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Annotated, ClassVar, Literal
 
-from auto_mas_core import ScriptEntry
+from auto_mas_core import EmulatorExpect, ScriptEntry
 from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigGroup,
@@ -27,6 +27,19 @@ from maa_adapter.config.user import MaaUserConfig
 
 class MaaConfig(ScriptEntry):
     "MAA配置"
+
+    @virtual_field("game.expect")
+    def _get_game_expect(self) -> EmulatorExpect:
+        return EmulatorExpect(
+            width=1280,
+            height=720,
+            keep_alive=True,
+            high_frame_rate=False,
+            vertical_sync=False,
+            display_fps=False,
+            auto_rotate=False,
+            vram_strategy=("auto", "perf"),
+        )
 
     related_config: ClassVar = {}
 

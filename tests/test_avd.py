@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import pytest
-
 from maa_adapter.native.avd import (
     MAA_CONNECT_CONFIG,
     MAA_MODAVD_CONNECT_CONFIG,

@@ -5,12 +5,12 @@ from datetime import datetime, timedelta
 
 import pytest
 from maa_adapter.tasks import auto_proxy, manager, session
+from maa_runtime import dispatch
+from maa_runtime import runtime as runtime
 
 from app.models.config import QueueConfig, QueueItem
 from app.models.task import TaskMode
 from app.utils import constants, io
-from maa_runtime import dispatch
-from maa_runtime import runtime as runtime
 
 
 @pytest.mark.asyncio

@@ -23,10 +23,13 @@ from app.models.config import (
     QueueConfig,
     ScriptEntry,
 )
+from app.models.config.plugin import PluginRecord
 from app.models.config.plugin_emulator import EmulatorDeviceEntry, EmulatorEntry
 from app.models.emulator import DeviceInfo, DeviceRef, DeviceStatus
 from app.models.task import TaskMode
 from app.plugin.base.emulator import EmulatorControl
+from app.plugin.calls import CallGate
+from app.plugin.types import PluginState
 
 
 @pytest_asyncio.fixture
@@ -45,7 +48,19 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
 
     from app.core import Plugin
 
-    monkeypatch.setattr(Plugin, "script_types", {"maa": MaaPlugin.decl})
+    registry = ConfigCollection.build([PluginRecord])
+    await registry.activate()
+    record_uid = registry.add(
+        PluginRecord,
+        payload={"info": {"plugin_name": "maa_adapter", "state": PluginState.ENABLED}},
+    )
+    await registry.commit()
+    record = registry[record_uid]
+    record._plugin_cls = MaaPlugin
+    record._plugin = MaaPlugin(record=record)
+    monkeypatch.setattr(Config, "plugin_registry", registry)
+    monkeypatch.setattr(Plugin, "script_types", {record_uid: MaaPlugin.decl})
+    monkeypatch.setattr(Plugin, "_calls", {record_uid: CallGate()})
     scripts = ConfigCollection[ScriptEntry].build([MaaConfig], name="ScriptConfig")
     await scripts.activate()
     plans = ConfigCollection[PlanEntry].build([MaaPlanConfig], name="PlanConfig")
@@ -83,12 +98,13 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     user = scripts[sid].users.add(
         MaaUserConfig,
         payload={
+            "game": {"game_id": "@parent"},
             "Info": {
                 "Name": "native account",
                 "Base": "native",
                 "Status": True,
                 "IfQuickConfig": False,
-            }
+            },
         },
     )
     await scripts[sid].users.commit()
@@ -191,7 +207,9 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     monkeypatch.setattr("app.task.history_core.BackgroundTaskManager", background)
     manager = _TaskManager()
     monkeypatch.setattr("app.core.task_manager.TaskManager", manager)
-    manager.plugin_expander = lambda runtime, config: MaaManager(runtime, config)
+    manager.plugin_expander = lambda runtime, config, *, device=None: MaaManager(
+        runtime, config, device=device
+    )
     state = SimpleNamespace(
         manager=manager,
         script=scripts[sid],

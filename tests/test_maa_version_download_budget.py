@@ -284,9 +284,9 @@ async def test_resource_prefetch_reuses_verified_baseline_and_changed_address(
         "_MANIFEST_FILE": "manifest.json",
         "_STAGE_ZIP": "package.zip",
         "_STATE_FILE": "state.json",
-        "_LOCK_FILE": "resource.lock",
     }.items():
         monkeypatch.setattr(resources, field, work / relative)
+    monkeypatch.setattr(resources, "_lock_file", lambda: work / "resource.lock")
     monkeypatch.setattr(resources, "_prepare_install_lock", asyncio.Lock())
     install = tmp_path / "maa"
     for root, version in (
