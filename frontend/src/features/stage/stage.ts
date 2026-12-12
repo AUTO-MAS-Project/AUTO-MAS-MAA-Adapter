@@ -14,6 +14,21 @@ export const weekdays = [
 ]
 export const stageCodes = ['Stage', 'Stage_1', 'Stage_2', 'Stage_3']
 
+// shortcut: 沿用当前区服资源上限，等 MAA 提供倍率查询接口后读取上游数据。
+export const maxSeriesForServer = (server: string) =>
+  server === 'Official' || server === 'Bilibili' ? 10 : 6
+
+export function seriesOptions(max: number, auto: string, unchanged: string) {
+  return [
+    { label: auto, value: '0' },
+    ...Array.from({ length: max }, (_, index) => {
+      const value = String(max - index)
+      return { label: value, value }
+    }),
+    { label: unchanged, value: '-1' },
+  ]
+}
+
 export function labelWeekday(day: string, locale: string) {
   const date = new Date(Date.UTC(2026, 0, 5 + weekdays.indexOf(day)))
   return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(date)

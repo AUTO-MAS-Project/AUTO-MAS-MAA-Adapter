@@ -1,6 +1,6 @@
 <template>
   <a-form :model="formData" layout="vertical" class="maa-user-page config-form">
-    <BasicInfoBlock :panel="panel" :extra-fields="['Id', 'Password', 'Server']" />
+    <BasicInfoBlock :panel="accountPanel" :extra-fields="accountFields" />
 
     <ConfigSourceBlock
       :panel="panel"
@@ -48,7 +48,7 @@
         @retry-activity="loadActivityStages(true)"
       >
         <template #fight-detail>
-          <StageConfigSection
+          <MaaStageConfig
             v-model:form-data="formData"
             :loading="loading"
             :stage-mode-options="displayStageModeOptions"
@@ -57,6 +57,7 @@
             :plan-status="planStatus === 'ready' && !planDayFields ? 'error' : planStatus"
             :display-medicine-numb="displayMedicineNumb"
             :display-series-numb="displaySeriesNumb"
+            :max-series="maxSeries"
             :display-stage="displayStage"
             :display-stage1="displayStage1"
             :display-stage2="displayStage2"
@@ -90,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { HistoryOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
 import {
@@ -105,7 +107,8 @@ import { useDepotState } from '../features/depot/useDepotState'
 import TaskPipelineSection from '../features/pipeline/TaskPipelineSection.vue'
 import { useInfrastructure } from '../features/pipeline/useInfrastructure'
 import { useMaaUserForm } from '../features/pipeline/useMaaUserForm'
-import StageConfigSection from '../features/stage/StageConfigSection.vue'
+import MaaStageConfig from '../features/stage/MaaStageConfig.vue'
+import { maxSeriesForServer } from '../features/stage/stage'
 import { useStageState } from '../features/stage/useStageState'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
@@ -113,6 +116,27 @@ const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
 providePanelContext(panel)
 const { t } = useI18n()
+
+const accountFields = computed(() => [
+  {
+    field: 'Id',
+    hint: t('core.edit.usedSwitchAccountsCn'),
+    placeholder: t('core.edit.enterAccountId'),
+    grid: { xs: 12, md: 12 },
+  },
+  {
+    field: 'Password',
+    hint: t('core.edit.userSPasswordStored'),
+    placeholder: t('core.edit.passwordStoredOnlySo'),
+    grid: { xs: 12, md: 12, startRow: true },
+  },
+  {
+    field: 'Server',
+    hint: t('core.edit.pickGameServerThis'),
+    placeholder: t('core.edit.pickServer'),
+    grid: { xs: 12, md: 12, startRow: true },
+  },
+])
 
 const { scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(panel)
 const {
@@ -129,6 +153,7 @@ const {
   planDayFields,
   displayMedicineNumb,
   displaySeriesNumb,
+  maxSeries,
   displayStage,
   displayStage1,
   displayStage2,
@@ -156,6 +181,50 @@ const {
   depotPlanEditor,
   eventDepotPlanEditor,
 } = useDepotState({ panel, disabled: loading, scriptId, userId, formData, handleFieldSave })
+
+const changingServer = ref(false)
+const accountPanel: PluginPanelContext = {
+  ...panel,
+  busy: computed(() => panel.busy.value || changingServer.value),
+  // 区服下拉先更新本地选中项，弹窗期间恢复已保存的区服。
+  values: computed(() =>
+    changingServer.value
+      ? { ...panel.values.value, Info: { ...panel.values.value.Info } }
+      : panel.values.value
+  ),
+  async saveConfig(changes, phase) {
+    const serverChange = changes.find(({ group, field }) => group === 'Info' && field === 'Server')
+    if (
+      !serverChange ||
+      isPlanMode.value ||
+      !formData.Info.IfQuickConfig ||
+      formData.Info.Base === 'native'
+    ) {
+      return panel.saveConfig(changes, phase)
+    }
+    const nextServer = String(serverChange.value)
+    const max = maxSeriesForServer(nextServer)
+    const current = Number(displaySeriesNumb.value)
+    if (current <= max) return panel.saveConfig(changes, phase)
+
+    const server = panel.t(`Info.Server.options.${nextServer}`).split(/\s*[(（]/, 1)[0]
+    changingServer.value = true
+    try {
+      const { confirmed } = await panel.confirm({
+        title: t('core.edit.switchServer'),
+        message: t('core.edit.switchServerSeriesMessage', { server, max, current }),
+        confirmText: t('core.edit.switchServerSeriesConfirm', { max }),
+      })
+      if (!confirmed) return { ok: false, code: 'cancelled', message: '' }
+      return await panel.saveConfig(
+        [...changes, { group: 'Stage', field: 'SeriesNumb', value: String(max) }],
+        phase
+      )
+    } finally {
+      changingServer.value = false
+    }
+  },
+}
 
 const handleStageUpdate = (field: string, value: string | number) => {
   if (isPlanMode.value) return

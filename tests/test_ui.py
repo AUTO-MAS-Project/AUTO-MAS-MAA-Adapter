@@ -1,5 +1,6 @@
 """验证 MAA 的宿主编辑块、原生面板产物和插件 API。"""
 
+import json
 from pathlib import Path
 from shutil import copy2, copytree
 from tempfile import TemporaryDirectory
@@ -107,27 +108,6 @@ async def test_built_panels_served_for_native_mount(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_account_server_labels_are_localized():
-    manager = I18nManager(Config.resource_path / "i18n")
-    manager.set_package_roots({NAME: PACKAGE})
-    for locale, official in zip(
-        LOCALES, ("官服", "Official (CN)", "中国公式サーバー"), strict=True
-    ):
-        messages, _ = await manager.get_messages(locale)
-        options = messages["plugins"][NAME]["config"]["Info"]["Server"]["options"]
-        assert options["Official"] == official
-        assert options.keys() == {
-            "Official",
-            "Bilibili",
-            "YoStarEN",
-            "YoStarJP",
-            "YoStarKR",
-            "txwy",
-        }
-        assert all(options.values())
-
-
-@pytest.mark.asyncio
 async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
     scripts = ConfigCollection.build([MaaConfig])
     plans = ConfigCollection.build([MaaPlanConfig])
@@ -191,9 +171,8 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         prefix = f"/api/plugin/{NAME}"
-        for path in ("/api/scripts", prefix):
-            result = await client.post(f"{path}/user/combox/infrastructure", json=ids)
-            assert result.status_code == result.json()["code"] == 200
+        result = await client.post(f"{prefix}/user/combox/infrastructure", json=ids)
+        assert result.status_code == result.json()["code"] == 200
         context = await client.get(
             f"{prefix}/editor/user/{script_id}/{user_id}", headers=headers
         )
@@ -228,6 +207,63 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
             f"{prefix}/editor/plan/{plan_id}/active?server=Official"
         )
         assert stage.json()["Stage"] == "CUSTOM-42"
+
+
+@pytest.mark.asyncio
+async def test_shared_config_backup_preserves_original_and_respects_script_lock(
+    monkeypatch, isolated_app_paths
+):
+    monkeypatch.chdir(isolated_app_paths.work_path)
+    scripts = ConfigCollection.build([MaaConfig])
+    await scripts.activate()
+    monkeypatch.setattr(Config, "ScriptConfig", scripts)
+    monkeypatch.setitem(config_manager._collections, "ScriptConfig", scripts)
+    app, _ = await mount_frontend(monkeypatch)
+    await Adapter().pre_enable()
+    script_id, script = await Config.add_script("MAA")
+    user_id, account = await Config.add_user(str(script_id))
+    account.Info.Base = "shared"
+    await account.commit()
+    directory = Config.data_path / str(script_id) / "Default" / "ConfigFile"
+    directory.mkdir(parents=True)
+    source = directory / "gui.new.json"
+    original = '{"Update":{"VersionType":"Stable"}}'
+    changed = '{"Update":{"VersionType":"Beta"}}'
+    source.write_text(original, encoding="utf-8")
+    context = {"scriptId": str(script_id), "userId": str(user_id), "target": "mas"}
+    prefix = f"/api/plugin/{NAME}/backup"
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        saved = (await client.post(f"{prefix}/ensure", json=context)).json()
+        assert saved["code"] == 200 and saved["created"], saved
+        timestamp = saved["time"]
+        listed = (await client.get(f"{prefix}/list", params=context)).json()
+        assert timestamp in [item["time"] for item in listed["data"]]
+        selected = {**context, "time": timestamp}
+        preview = (await client.get(f"{prefix}/preview", params=selected)).json()
+        assert preview["code"] == 200 and preview["data"]["fileCards"]
+
+        refused = (
+            await client.get(
+                f"{prefix}/file", params={**selected, "path": "../outside.json"}
+            )
+        ).json()
+        assert refused["code"] == 400
+
+        source.write_text(changed, encoding="utf-8")
+        ticket = await script.lock_s()
+        try:
+            blocked = (await client.post(f"{prefix}/restore", json=selected)).json()
+            assert blocked["code"] != 200
+            assert source.read_text(encoding="utf-8") == changed
+        finally:
+            await script.unlock(ticket)
+
+        restored = (await client.post(f"{prefix}/restore", json=selected)).json()
+        assert restored["code"] == 200, restored
+        assert json.loads(source.read_text(encoding="utf-8")) == json.loads(original)
 
 
 def test_wheel_contains_ui_and_locales(monkeypatch):

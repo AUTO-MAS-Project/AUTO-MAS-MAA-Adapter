@@ -56,6 +56,33 @@ jobs:
                   if parsed.scheme not in {"http", "https"} or not parsed.netloc:
                       raise SystemExit(f"{label} 必须是有效的 HTTP/HTTPS 项目链接")
           PY
+      - name: 检出测试用宿主
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: AUTO-MAS-Project/AUTO-MAS
+          ref: e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
+          path: test-host
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        if: github.event_name == 'pull_request'
+        with:
+          version: "0.12.3"
+          enable-cache: true
+          cache-dependency-glob: test-host/uv.lock
+      - name: 验证 MAA 配置、调度和下载回归
+        if: github.event_name == 'pull_request'
+        env:
+          AUTO_MAS_HOST_SOURCE: ${{ github.workspace }}/test-host
+        run: |
+          uv sync --project test-host --locked --group dev
+          uv run --project test-host --locked --group dev --no-sync python -m pytest -q \
+            tests/test_maa_activity_migration.py \
+            tests/test_maa_fluxdown_update.py \
+            tests/test_maa_session_and_quota.py \
+            tests/test_maa_version_download_budget.py \
+            tests/test_runtime.py::test_account_configuration_directory_follows_maa_source \
+            tests/test_ui.py::test_shared_config_backup_preserves_original_and_respects_script_lock
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: python-distributions
@@ -64,7 +91,7 @@ jobs:
 
   publish:
     name: 发布到 PyPI
-    needs: build
+    needs: [build, mas-plugin-compliance-release]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
@@ -81,15 +108,29 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   mas-plugin-compliance:
-    name: MAS 插件合规检查
+    name: MAS 插件合规检查（PR 观察）
     needs: build
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@793dc74b70c6f4cbe1f48af8c90f7b6086169100
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943 # SDK 5.10.0b2.dev2
     with:
       wheel_artifact_name: python-distributions
-      # 固定到已验证的开发规则快照；发行门禁继续独立。
-      host_sha: 1892e6cc0e6c11607f0517e7bec0b655a830b26b
+      expected_wheels: 1
+      host_sha: e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
       enforcement: shadow
+      release_mode: false
+
+  mas-plugin-compliance-release:
+    name: MAS 插件合规检查（发版门禁）
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: read
+    uses: AUTO-MAS-Project/AUTO-MAS/.github/workflows/plugin-compliance-wheel-reusable.yml@e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943 # SDK 5.10.0b2.dev2
+    with:
+      wheel_artifact_name: python-distributions
+      expected_wheels: 1
+      host_sha: e9a55e83ba4d1b3aa9fedf1c4f0dbf2137368943
+      enforcement: enforce-new
       release_mode: false

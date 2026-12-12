@@ -23,7 +23,6 @@ from typing import Literal
 
 from auto_mas_core import TaskMode
 from auto_mas_core.host.core import Publisher
-from auto_mas_core.host.core_ws import protocol
 from auto_mas_core.host.models_schema import WSTaskConfigDiscardedData, WSTaskNoticeData
 from auto_mas_core.host.task_proxy_helpers import (
     CONFIG_BASE_INDEPENDENT,
@@ -176,9 +175,9 @@ class MaaGuiSession(MaaWorkerContext):
 
     GUI_CLOSE_TIMEOUT = 10.0
 
-    def __init__(self, expander, user, config):
+    def __init__(self, expander, user, config, *, device=None):
         """绑定配置会话账号与查看模式，初始化 GUI 退出和停止保存确认状态。"""
-        super().__init__(expander, user, config)
+        super().__init__(expander, user, config, device=device)
         self.script_config = expander.script_config
         self.accounts = expander.worker_accounts(user, config)
         self.cur_user_item = user
@@ -392,7 +391,7 @@ class MaaGuiSession(MaaWorkerContext):
         await self.cur_user_item.set_state(status="异常")
         await Publisher.send(
             id=self.task_info.task_id,
-            type=protocol.TASK_CONFIG_DISCARDED,
+            type="task.config.discarded",
             data=WSTaskConfigDiscardedData(reason=reason),
         )
 
@@ -486,7 +485,7 @@ class MaaGuiSession(MaaWorkerContext):
         logger.opt(exception=True).warning(f"脚本设置任务出现异常: {exc}")
         await Publisher.send(
             id=self.task_info.task_id,
-            type=protocol.TASK_NOTICE,
+            type="task.notice",
             data=WSTaskNoticeData(
                 level="error", message=f"脚本设置任务出现异常: {exc}"
             ),

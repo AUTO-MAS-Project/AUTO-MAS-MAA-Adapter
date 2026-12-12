@@ -73,6 +73,7 @@ async def import_infrastructure(user: UserSetIn = Body(...)) -> OutBase:
 
 @router.post(
     "/user/infrastructure/plan-select",
+    operation_id="set_infrast_plan_select_api_scripts_user_infrastructure_plan_select_post",
     openapi_extra={"x-auto-mas-mcp": True},
     tags=["Update"],
     summary="设置基建班次",
@@ -100,6 +101,7 @@ async def set_infrast_plan_select(
 
 @router.post(
     "/user/infrastructure/plan-select/get",
+    operation_id="get_infrast_plan_select_api_scripts_user_infrastructure_plan_select_get_post",
     openapi_extra={"x-auto-mas-mcp": True},
     tags=["Get"],
     summary="获取当前基建班次",
@@ -125,6 +127,7 @@ async def get_infrast_plan_select(
 
 @router.post(
     "/user/combox/infrastructure",
+    operation_id="get_user_combox_infrastructure_api_scripts_user_combox_infrastructure_post",
     openapi_extra={"x-auto-mas-mcp": True},
     tags=["Get"],
     summary="用户自定义基建排班可选项",

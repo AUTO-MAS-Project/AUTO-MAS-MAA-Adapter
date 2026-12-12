@@ -5,20 +5,25 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from maa_adapter.updates import fluxdown
+
 from app.core import downloads as host_downloads
 from app.models.config import GlobalConfig
 from tests.config_support import activate_config
 
-from maa_adapter.updates import fluxdown
-
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("ota_missing", "preferred_downloader"),
-    [(False, "fluxdown"), (True, "builtin"), (True, "fluxdown")],
+    ("package_mode", "ota_missing", "preferred_downloader"),
+    [
+        ("incremental", False, "fluxdown"),
+        ("incremental", True, "builtin"),
+        ("incremental", True, "fluxdown"),
+        ("full", False, "fluxdown"),
+    ],
 )
-async def test_official_ota_from_maarelease_used_for_prefetch_and_download(
-    monkeypatch, tmp_path, ota_missing, preferred_downloader
+async def test_official_package_selection_for_prefetch_and_download(
+    monkeypatch, tmp_path, package_mode, ota_missing, preferred_downloader
 ):
     filename = "MAAComponent-OTA-v6.23.1_v6.23.2-win-x64.zip"
     url = f"https://github.com/MaaAssistantArknights/MaaRelease/releases/download/v6.23.2/{filename}"
@@ -50,7 +55,7 @@ async def test_official_ota_from_maarelease_used_for_prefetch_and_download(
     )
     monkeypatch.setattr(fluxdown, "use_maa_github_update", lambda *args, **kwargs: True)
     config = SimpleNamespace(
-        Update=SimpleNamespace(PackageMode="incremental", Channel="beta")
+        Update=SimpleNamespace(PackageMode=package_mode, Channel="beta")
     )
     root = tmp_path / "maa"
     config_dir = root / "config"
@@ -80,16 +85,19 @@ async def test_official_ota_from_maarelease_used_for_prefetch_and_download(
     )
 
     [request] = await fluxdown.check_update_download(root, config)
-    assert request.url == url
-    assert request.downloader == "builtin"
+    incremental = package_mode == "incremental"
+    assert request.url == (url if incremental else full_url)
+    assert request.downloader == ("builtin" if incremental else preferred_downloader)
     prepared = await fluxdown.prepare_maa_fluxdown_update(
         root, config=config, config_dir=config_dir, download_only=True
     )
     try:
         assert isinstance(prepared, fluxdown.PreparedUpdate)
-        assert prepared.package.name == (full_name if ota_missing else filename)
-        expected = [("builtin", url)]
-        if ota_missing:
+        assert prepared.package.name == (
+            filename if incremental and not ota_missing else full_name
+        )
+        expected = [("builtin", url)] if incremental else []
+        if ota_missing or not incremental:
             expected.append((preferred_downloader, full_url))
         assert calls == expected
     finally:

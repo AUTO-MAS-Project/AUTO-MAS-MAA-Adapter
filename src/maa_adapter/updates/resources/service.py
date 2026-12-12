@@ -121,11 +121,13 @@ _STAGE_DIR = _WORK_DIR / "stage"
 _STAGE_ZIP = _WORK_DIR / "package.zip"
 _MANIFEST_FILE = _WORK_DIR / "manifest.json"
 _STATE_FILE = _WORK_DIR / "state.json"
-_LOCK_FILE = (
-    Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
-    / "AUTO-MAS"
-    / "maa_resource_sync.lock"
-)
+
+
+def _lock_file() -> Path:
+    """实际使用锁时读取用户目录，插件发现阶段不访问用户环境。"""
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    root = Path(local_app_data) if local_app_data else Path.home()
+    return root / "AUTO-MAS" / "maa_resource_sync.lock"
 
 
 class _QueryError(RuntimeError):
@@ -594,7 +596,7 @@ async def _refresh_stage(
 class _MachineLock:
     def __init__(self, *, lock_file: Path | None = None) -> None:
         """绑定资源更新锁文件，初始化文件句柄和跨进程争用标记。"""
-        self._lock_file = lock_file or _LOCK_FILE
+        self._lock_file = lock_file or _lock_file()
         self._fh = None
         self.contended = False
 
@@ -652,7 +654,7 @@ def _resource_access_lock(install: Path) -> _MachineLock:
     """按规范化安装路径派生锁文件，隔离不同安装的资源访问并协调同一安装的跨进程写入。"""
     key = hashlib.sha256(_path_key(install).encode("utf-8")).hexdigest()
     return _MachineLock(
-        lock_file=_LOCK_FILE.with_name(f"maa_resource_access_{key}.lock")
+        lock_file=_lock_file().with_name(f"maa_resource_access_{key}.lock")
     )
 
 

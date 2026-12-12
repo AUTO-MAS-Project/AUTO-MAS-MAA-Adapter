@@ -3,13 +3,11 @@
 from pathlib import Path
 
 import pytest
-
 from maa_adapter.native.avd import (
     MAA_CONNECT_CONFIG,
     MAA_MODAVD_CONNECT_CONFIG,
     build_maa_connect_settings,
     detect_screencap_fallback,
-    maa_supports_native_modavd,
     screencap_fallback_status,
     shim_root,
     use_native_modavd,
@@ -51,18 +49,6 @@ def _avd_root(tmp_path: Path, *, with_library: bool) -> Path:
     return root
 
 
-def test_native_modavd_detected_from_config_text(tmp_path: Path) -> None:
-    assert maa_supports_native_modavd(_maa_root(tmp_path, NATIVE_CONFIG_JSON))
-
-
-def test_old_maa_without_modavd_config(tmp_path: Path) -> None:
-    assert not maa_supports_native_modavd(_maa_root(tmp_path, OLD_CONFIG_JSON))
-
-
-def test_missing_config_counts_as_unsupported(tmp_path: Path) -> None:
-    assert not maa_supports_native_modavd(_maa_root(tmp_path, None))
-
-
 def test_native_requires_library_in_modavd_root(tmp_path: Path) -> None:
     maa = _maa_root(tmp_path, NATIVE_CONFIG_JSON)
     assert not use_native_modavd(maa, _avd_root(tmp_path, with_library=False))
@@ -73,8 +59,13 @@ def test_native_used_when_maa_and_library_ready(tmp_path: Path) -> None:
     assert use_native_modavd(maa, _avd_root(tmp_path, with_library=True))
 
 
-def test_old_maa_keeps_shim_even_with_library(tmp_path: Path) -> None:
-    maa = _maa_root(tmp_path, OLD_CONFIG_JSON)
+@pytest.mark.parametrize(
+    "config", [OLD_CONFIG_JSON, None], ids=["old-maa", "missing-config"]
+)
+def test_incompatible_maa_keeps_shim_even_with_library(
+    tmp_path: Path, config: str | None
+) -> None:
+    maa = _maa_root(tmp_path, config)
     assert not use_native_modavd(maa, _avd_root(tmp_path, with_library=True))
 
 
