@@ -34,9 +34,9 @@ MAA_RUN_MOOD_BOOK = {
 """MAA运行模式映射表"""
 
 MAA_MODE_TIME_LIMIT_BOOK = {
-    "GreenTicketStore": "RoutineTimeLimit",
-    "Annihilation": "AnnihilationTimeLimit",
-    "Routine": "RoutineTimeLimit",
+    "GreenTicketStore": "routine_time_limit",
+    "Annihilation": "annihilation_time_limit",
+    "Routine": "routine_time_limit",
 }
 """MAA运行模式对应的超时配置项：绿票商店只买一次商店，复用日常时限"""
 
@@ -55,6 +55,18 @@ MAA_TASKS = [
 只列 MAS 会接管开关与配置的任务。上游还有的类型（自动肉鸽、生息演算、自定义
 任务等）对 MAS 是未知任务：队列里遇到就原样透传，不合成、不接管、不判定。
 """
+
+MAA_TASK_ENABLED_FIELDS = {
+    "StartUp": "if_start_up",
+    "DepotMaintain": "if_depot_maintain",
+    "Fight": "if_fight",
+    "Infrast": "if_infrast",
+    "Recruit": "if_recruit",
+    "Mall": "if_mall",
+    "Award": "if_award",
+    "SwitchTheme": "if_switch_theme",
+}
+
 
 MAA_TASKS_ZH = [
     "开始唤醒",
@@ -218,12 +230,12 @@ RESOURCE_STAGE_DROP_INFO = {
 
 
 MAA_STAGE_KEY = [
-    "MedicineNumb",
-    "SeriesNumb",
-    "Stage",
-    "Stage_1",
-    "Stage_2",
-    "Stage_3",
+    "medicine_numb",
+    "series_numb",
+    "stage",
+    "stage_1",
+    "stage_2",
+    "stage_3",
 ]
 
 

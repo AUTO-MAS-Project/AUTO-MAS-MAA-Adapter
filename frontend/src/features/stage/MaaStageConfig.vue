@@ -10,10 +10,10 @@
             />
           </template>
           <a-select
-            v-model:value="formData.Stage.StageMode"
+            v-model:value="formData.stage.stage_mode"
             :options="stageModeOptions"
             :disabled="loading"
-            @change="emitSave('Stage.StageMode', formData.Stage.StageMode)"
+            @change="emitSave('stage.stage_mode', formData.stage.stage_mode)"
           />
         </a-form-item>
       </a-col>
@@ -98,7 +98,9 @@
           <a-select
             v-else
             :value="displaySeriesNumb"
-            :options="seriesOptions(maxSeries, t('core.edit.seriesAuto'), t('core.edit.doNotSwitch'))"
+            :options="
+              seriesOptions(maxSeries, t('core.edit.seriesAuto'), t('core.edit.doNotSwitch'))
+            "
             :disabled="loading"
             @update:value="$emit('update-series-numb', $event)"
           />
@@ -284,9 +286,7 @@ const props = defineProps<{
   stage3Tooltip: string
 }>()
 
-const seriesOutOfRange = computed(
-  () => Number(props.displaySeriesNumb) > props.maxSeries
-)
+const seriesOutOfRange = computed(() => Number(props.displaySeriesNumb) > props.maxSeries)
 
 const emit = defineEmits<{
   'update-medicine-numb': [value: number]
@@ -316,11 +316,13 @@ const handleAddCustomStage3 = (stageName: string) => emit('handle-add-custom-sta
 const handleGoToPlans = () => {
   const planId =
     props.isPlanMode &&
-    formData.value?.Stage?.StageMode &&
-    formData.value.Stage.StageMode !== 'Fixed'
-      ? formData.value.Stage.StageMode
+    formData.value?.stage?.stage_mode &&
+    formData.value.stage.stage_mode !== 'Fixed'
+      ? formData.value.stage.stage_mode
       : undefined
-  const query = planId ? `?from=stage-config&planId=${encodeURIComponent(planId)}` : '?from=stage-config'
+  const query = planId
+    ? `?from=stage-config&planId=${encodeURIComponent(planId)}`
+    : '?from=stage-config'
   window.location.hash = `#/plans${query}`
 }
 

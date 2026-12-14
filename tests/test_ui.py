@@ -6,31 +6,112 @@ from shutil import copy2, copytree
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-import maa_adapter
 import pytest
-from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
-from maa_adapter.config.plan import MaaPlanConfig
-from maa_adapter.config.script import MaaConfig
-from maa_adapter.plugin import Plugin as Adapter
-
 from app.api import plugin_router
 from app.api._config_editors import config_editor_context
 from app.api.plan import router as plan_router
 from app.api.scripts import router as scripts_router
 from app.config import ConfigCollection, config_manager
+from app.config.errors import ConfigAggregateError
 from app.core import Config, Plugin
 from app.core.i18n import I18nManager
-from app.models.config import PluginRecord, PluginRegistryCollection
+from app.models.config import (
+    EmulatorEntry,
+    GameEntry,
+    PluginRecord,
+    PluginRegistryCollection,
+)
 from app.plugin.calls import CallGate
 from app.plugin.frontend import MountedFrontend
 from app.plugin.http import HttpRegistry
 from app.plugin.types import PluginState
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+import maa_adapter
+from maa_adapter.config.plan import MaaPlanConfig
+from maa_adapter.config.script import MaaConfig
+from maa_adapter.config.user import MaaUserConfig
+from maa_adapter.plugin import Plugin as Adapter
 
 NAME = "maa_adapter"
 SOURCE = Path(__file__).resolve().parents[1]
 PACKAGE = Path(maa_adapter.__file__).resolve().parent
 LOCALES = ("zh-CN", "en-US", "ja-JP")
+
+
+@pytest.mark.asyncio
+async def test_legacy_account_and_reused_plan_groups_keep_saved_values(tmp_path):
+    from app.utils import io as config_io
+
+    account_path = tmp_path / "account.yaml"
+    config_io.write_file(
+        account_path,
+        {
+            "info": {"mode": "脚本", "if_quick_config": True},
+            "Info": {
+                "Name": "旧账号",
+                "Base": "independent",
+                "IfQuickConfig": False,
+                "Password": "fixture-password",
+                "Notes": "第一行\n第二行",
+            },
+            "Data": {"StaminaPipelineVersion": 1, "ProxyTimes": 5},
+            "notify": {"enabled": False},
+            "Notify": {"Enabled": True, "IfSendStatistic": True},
+            "Stage": {"SeriesNumb": "7", "Stage": "CUSTOM-42"},
+        },
+    )
+    user = MaaUserConfig.build(file=account_path)
+    await user.activate()
+    await config_manager.flush()
+    assert (user.info.mode, user.info.if_quick_config, user.info.password) == (
+        "independent",
+        False,
+        "fixture-password",
+    )
+    assert (user.stage.series_numb, user.stage.stage, user.data.proxy_times) == (
+        "7",
+        "CUSTOM-42",
+        5,
+    )
+    assert user.notify.enabled and user.notify.if_send_statistic
+    assert [(tag.text, tag.color) for tag in user.info.tags] == [
+        ("日常：未代理", "orange"),
+        ("剩余天数：无期限", "default"),
+        ("备注：第一行\n第二行", "default"),
+    ]
+    assert "Info" not in config_io.read_dict_file(account_path)
+    config_manager.unregister_root(user)
+    restored = MaaUserConfig.build(file=account_path)
+    await restored.activate()
+    assert restored.notify.enabled and restored.notify.if_send_statistic
+    assert (restored.info.password, restored.info.notes) == (
+        "fixture-password",
+        "第一行\n第二行",
+    )
+
+    plan_path = tmp_path / "plan.yaml"
+    config_io.write_file(
+        plan_path,
+        {
+            "Info": {"Name": "旧计划"},
+            "ALL": {"Stage": "ALL-1"},
+            "Day1": {"Stage": "FIRST"},
+            "Day2": {"Stage": "SECOND"},
+        },
+    )
+    plan = MaaPlanConfig.build(file=plan_path)
+    await plan.activate()
+    await config_manager.flush()
+    assert (plan.info.name, plan.all.stage, plan.day1.stage, plan.day2.stage) == (
+        "旧计划",
+        "ALL-1",
+        "FIRST",
+        "SECOND",
+    )
+    saved = config_io.read_dict_file(plan_path)
+    assert "Info" not in saved and "ALL" not in saved and "Day1" not in saved
 
 
 async def mount_frontend(monkeypatch, *routers):
@@ -142,11 +223,31 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         ("mas", "user"),
         ("native", "script"),
     ]
-    assert ui.nativeSession == "config"
-    task_hints = documents[user_id]["ui"]["hints"]["Task"]
-    assert {"CultivateTargets", "DepotMaintainPlans", "EventDepotMaintainPlans"} <= {
-        hint["field"] for hint in task_hints if hint["editable"]
-    }
+    assert user.info.supported_modes == script.info.supported_modes
+    assert {"ScriptConfig", "ScriptView"} <= set(user.info.supported_modes)
+    await Config.update_user(script_id, user_id, {"info": {"mode": "independent"}})
+    (folder,) = user._get_ui_hints()["action"]
+    assert folder["field"] == "open_config_folder"
+    assert folder["action_ref"] == "@config_source" and folder["editable"]
+    from unittest.mock import AsyncMock
+
+    from app.utils.remote_origin import remote_request
+    from auto_mas_core.host.utils import process_platform
+
+    with remote_request():
+        assert not user._get_ui_hints().get("action")
+    opened = AsyncMock()
+    monkeypatch.setattr(process_platform.platform_process, "open_protocol", opened)
+    await user.open_config_folder()
+    opened.assert_awaited_once_with(
+        str(Config.data_path / script_id / user_id / "ConfigFile")
+    )
+    task_hints = documents[user_id]["ui"]["hints"]["task"]
+    assert {
+        "cultivate_targets",
+        "depot_maintain_plans",
+        "event_depot_maintain_plans",
+    } <= {hint["field"] for hint in task_hints if hint["editable"]}
     for pool in ui.backupTargets:
         assert (await Config.list_config_backups(script_id, user_id, pool.key))[
             "items"
@@ -168,16 +269,15 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         prefix = f"/api/plugin/{NAME}"
-        for path in ("/api/scripts", prefix):
-            result = await client.post(f"{path}/user/combox/infrastructure", json=ids)
-            assert result.status_code == result.json()["code"] == 200
+        result = await client.post(f"{prefix}/user/combox/infrastructure", json=ids)
+        assert result.status_code == result.json()["code"] == 200
         context = await client.get(
             f"{prefix}/editor/user/{script_id}/{user_id}", headers=headers
         )
         assert context.json() == {
             "server": "Official",
             "quickConfig": True,
-            "plans": [{"label": plan.Info.Name, "value": plan_id}],
+            "plans": [{"label": plan.info.name, "value": plan_id}],
         }
 
         user_save = await client.post(
@@ -185,26 +285,26 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
             json={
                 **ids,
                 "data": {
-                    "Stage": {"StageMode": plan_id},
-                    "Task": {"IfCultivate": True},
+                    "stage": {"stage_mode": plan_id},
+                    "task": {"if_cultivate": True},
                 },
             },
             headers=headers,
         )
         assert user_save.status_code == user_save.json()["code"] == 200, user_save.text
-        assert str(user.Stage.StageMode) == plan_id
-        assert user.Task.IfCultivate is True
+        assert str(user.stage.stage_mode) == plan_id
+        assert user.task.if_cultivate is True
 
         plan_save = await client.post(
             "/api/plan/update",
-            json={"planId": plan_id, "data": {"ALL": {"Stage": "CUSTOM-42"}}},
+            json={"planId": plan_id, "data": {"all": {"stage": "CUSTOM-42"}}},
             headers={**headers, "X-Plugin-Ui-Page": "plan"},
         )
         assert plan_save.status_code == plan_save.json()["code"] == 200, plan_save.text
         stage = await client.get(
             f"{prefix}/editor/plan/{plan_id}/active?server=Official"
         )
-        assert stage.json()["Stage"] == "CUSTOM-42"
+        assert stage.json()["stage"] == "CUSTOM-42"
 
 
 @pytest.mark.asyncio
@@ -220,7 +320,7 @@ async def test_shared_config_backup_preserves_original_and_respects_script_lock(
     await Adapter().pre_enable()
     script_id, script = await Config.add_script("MAA")
     user_id, account = await Config.add_user(str(script_id))
-    account.Info.Base = "shared"
+    account.info.mode = "shared"
     await account.commit()
     directory = Config.data_path / str(script_id) / "Default" / "ConfigFile"
     directory.mkdir(parents=True)
@@ -313,3 +413,74 @@ def test_wheel_contains_ui_and_locales(monkeypatch):
             assert required <= assets <= set(archive.namelist())
             for path in assets:
                 assert archive.read(path) == (sources / "src" / path).read_bytes()
+
+
+@pytest.mark.asyncio
+async def test_only_script_selects_an_emulator(monkeypatch):
+    games = ConfigCollection.build([GameEntry, EmulatorEntry])
+    monkeypatch.setitem(config_manager._collections, "games", games)
+    monkeypatch.setattr(Config, "GameConfig", games)
+    await games.activate()
+    emulator = games.add(EmulatorEntry)
+    client = games.add(GameEntry)
+    await games.commit()
+    script = MaaConfig.build()
+    await script.activate()
+    hint = next(h for h in script._get_ui_hints()["game"] if h["field"] == "game_id")
+    values = {str(option["value"]) for option in hint["options"]}
+    assert str(emulator) in values
+    assert str(client) not in values
+    with pytest.raises(ConfigAggregateError, match="类型不符合"):
+        await script.update(MaaConfig.model_validate({"game": {"game_id": client}}))
+    await script.update(MaaConfig.model_validate({"game": {"game_id": emulator}}))
+    games.remove(emulator)
+    await games.commit()
+    assert script.game.game_id == script.game.device_id == "-"
+
+
+@pytest.mark.asyncio
+async def test_plugin_owns_non_base_ui_semantics():
+    user = MaaUserConfig.build()
+    await user.activate()
+    assert "game" not in user._get_ui_hints()
+    hints = {hint["field"]: hint for hint in user._get_ui_hints()["info"]}
+    assert hints["notes"].get("widget") == "textarea"
+    assert hints["password"]["secret"]
+    assert hints["script_before_task"]["path_kind"] == "file"
+    assert not hints["script_before_task"]["editable"]
+    user.info.if_script_before_task = True
+    await user.commit()
+    hints = {hint["field"]: hint for hint in user._get_ui_hints()["info"]}
+    assert hints["script_before_task"]["editable"]
+    notify = {hint["field"]: hint for hint in user._get_ui_hints()["notify"]}
+    assert "if_send_statistic" in notify
+    assert ("if_send_six_star" in notify) is True
+    assert notify["enabled"]["editable"]
+    assert all(
+        not hint["editable"] for field, hint in notify.items() if field != "enabled"
+    )
+    assert [
+        notify[field]["span"]
+        for field in ("if_send_mail", "to_address", "if_server_chan", "server_chan_key")
+    ] == [6, 18, 6, 18]
+    user.notify.enabled = True
+    await user.commit()
+    assert all(hint["editable"] for hint in user._get_ui_hints()["notify"])
+    manager = I18nManager(Config.resource_path / "i18n")
+    manager.set_package_roots({"maa_adapter": PACKAGE})
+    for locale in LOCALES:
+        messages, _ = await manager.get_messages(locale)
+        plugin = messages["plugins"]["maa_adapter"]
+        game = plugin["config"]["game"]
+        assert game["label"] and game["game_id"]["label"]
+        assert game["device_id"]["label"] and game["device_id"]["placeholder"]
+        run = plugin["script"]["config"]["run"]
+        assert run["proxy_times_limit"]["valueLabels"]["0"]
+        assert run["proxy_times_limit"]["unit"]
+        assert run["hard_time_limit"]["label"]
+        assert plugin["user"]["config"]["notify"]["if_send_statistic"]["label"]
+        info = plugin["user"]["config"]["info"]
+        assert info["remained_day"]["unit"]
+        assert info["remained_day"]["valueLabels"]["-1"]
+        for field in ("id", "password", "notes", "server", "remained_day"):
+            assert info[field]["label"]

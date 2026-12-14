@@ -12,7 +12,8 @@ export function useInfrastructure(options: {
   formData: any
 }) {
   const { panel, scriptId, userId, formData } = options
-  const report = (error: unknown) => panel.notify('error', error instanceof Error ? error.message : String(error))
+  const report = (error: unknown) =>
+    panel.notify('error', error instanceof Error ? error.message : String(error))
   const { t } = useI18n()
 
   const infrastructureOptions = ref<SelectOption[]>([])
@@ -33,7 +34,12 @@ export function useInfrastructure(options: {
           '/user/combox/infrastructure',
           ids
         ),
-        panelRequest<{ index?: number }>(panel, 'POST', '/user/infrastructure/plan-select/get', ids),
+        panelRequest<{ index?: number }>(
+          panel,
+          'POST',
+          '/user/infrastructure/plan-select/get',
+          ids
+        ),
       ])
       infrastructureOptions.value = combo.data ?? []
       infrastPlanState.value = (combo.state as any) ?? ''
@@ -59,7 +65,7 @@ export function useInfrastructure(options: {
         jsonFile: picked.path,
       })
       const fileName = picked.path.split('\\').pop()?.split('/').pop() || ''
-      formData.Task.InfrastName = fileName.replace('.json', '')
+      formData.task.infrast_name = fileName.replace('.json', '')
       message.success(t('core.edit.baseConfigurationImported'))
       await loadInfrastructureOptions()
     } catch (e) {
@@ -71,11 +77,16 @@ export function useInfrastructure(options: {
 
   const handleSelectInfrastPlan = async (index: number, label: string) => {
     try {
-      const res = await panelRequest<{ index: number }>(panel, 'POST', '/user/infrastructure/plan-select', {
-        scriptId: scriptId.value,
-        userId: userId.value,
-        index,
-      })
+      const res = await panelRequest<{ index: number }>(
+        panel,
+        'POST',
+        '/user/infrastructure/plan-select',
+        {
+          scriptId: scriptId.value,
+          userId: userId.value,
+          index,
+        }
+      )
       infrastPlanSelect.value = res.index
       if (label) message.success(label)
     } catch (e) {
@@ -84,13 +95,13 @@ export function useInfrastructure(options: {
   }
 
   watch(
-    () => formData.Task.InfrastMode,
+    () => formData.task.infrast_mode,
     mode => {
       if (mode === 'Custom') void loadInfrastructureOptions()
     }
   )
   onMounted(() => {
-    if (formData.Task.InfrastMode === 'Custom') void loadInfrastructureOptions()
+    if (formData.task.infrast_mode === 'Custom') void loadInfrastructureOptions()
   })
 
   return {
