@@ -18,10 +18,10 @@
       <PipelineRow
         :name="t('plugins.maa_adapter.edit.maaGreenTicketStore')"
         :summary="greenTicketStoreSummary"
-        :checked="formData.Task.IfGreenTicketStore"
+        :checked="formData.task.if_green_ticket_store"
         :disabled="loading"
         :hint="t('plugins.maa_adapter.edit.maaGreenTicketStoreHint')"
-        @change="emitSave('Task.IfGreenTicketStore', $event)"
+        @change="emitSave('task.if_green_ticket_store', $event)"
       >
         <div class="detail-inline">
           <a-tag :color="greenTicketStoreDoneThisMonth ? 'success' : 'warning'">
@@ -35,14 +35,14 @@
           <a-button
             size="small"
             :disabled="loading"
-            @click="emitSave('Data.GreenTicketStoreMonth', null)"
+            @click="emitSave('data.green_ticket_store_month', null)"
           >
             {{ t('core.edit.resetState') }}
           </a-button>
           <a-button
             size="small"
             :disabled="loading"
-            @click="emitSave('Data.GreenTicketStoreMonth', new Date().toISOString())"
+            @click="emitSave('data.green_ticket_store_month', new Date().toISOString())"
           >
             {{ t('core.edit.markAsDone2') }}
           </a-button>
@@ -61,10 +61,10 @@
           <a-col :xs="24" :md="12">
             <a-form-item :label="t('core.edit.annihilationStage')" class="detail-item">
               <a-select
-                :value="formData.Task.Annihilation"
+                :value="formData.task.annihilation"
                 :options="annihilationStageOptions"
                 :disabled="loading"
-                @change="emitSave('Task.Annihilation', $event)"
+                @change="emitSave('task.annihilation', $event)"
               />
             </a-form-item>
           </a-col>
@@ -77,10 +77,10 @@
                 />
               </template>
               <a-select
-                :value="formData.Task.AnnihilationStartWeekday || 'Monday'"
+                :value="formData.task.annihilation_start_weekday || 'monday'"
                 :options="annihilationWeekdayOptions"
                 :disabled="loading"
-                @change="emitSave('Task.AnnihilationStartWeekday', $event)"
+                @change="emitSave('task.annihilation_start_weekday', $event)"
               />
             </a-form-item>
           </a-col>
@@ -97,14 +97,14 @@
               <a-button
                 size="small"
                 :disabled="loading"
-                @click="emitSave('Data.AnnihilationCompletedWeek', null)"
+                @click="emitSave('data.annihilation_completed_week', null)"
               >
                 {{ t('core.edit.resetState') }}
               </a-button>
               <a-button
                 size="small"
                 :disabled="loading"
-                @click="emitSave('Data.AnnihilationCompletedWeek', serverWeekMarker())"
+                @click="emitSave('data.annihilation_completed_week', serverWeekMarker())"
               >
                 {{ t('core.edit.markAsDone2') }}
               </a-button>
@@ -142,9 +142,9 @@
       <PipelineRow
         :name="t('plugins.maa_adapter.edit.maaInfrast')"
         :summary="infrastSummary"
-        :checked="formData.Task.IfInfrast"
+        :checked="formData.task.if_infrast"
         :disabled="loading"
-        @change="emitSave('Task.IfInfrast', $event)"
+        @change="emitSave('task.if_infrast', $event)"
       >
         <a-row :gutter="16">
           <a-col :xs="24" :md="12">
@@ -156,15 +156,15 @@
                 />
               </template>
               <a-select
-                :value="formData.Task.InfrastMode"
+                :value="formData.task.infrast_mode"
                 :options="INFRAST_MODE_OPTIONS"
                 :disabled="loading"
-                @change="emitSave('Task.InfrastMode', $event)"
+                @change="emitSave('task.infrast_mode', $event)"
               />
             </a-form-item>
           </a-col>
         </a-row>
-        <a-row v-if="formData.Task.InfrastMode === 'Custom'" :gutter="16">
+        <a-row v-if="formData.task.infrast_mode === 'Custom'" :gutter="16">
           <a-col :xs="24" :md="12">
             <a-form-item class="detail-item">
               <template #label>
@@ -175,7 +175,7 @@
               </template>
               <div class="detail-inline">
                 <a-input
-                  :value="formData.Task.InfrastName"
+                  :value="formData.task.infrast_name"
                   :placeholder="t('core.edit.noConfigurationImportedYet')"
                   readonly
                   class="infrast-name"
@@ -215,7 +215,7 @@
       <!-- 无配置的一键任务：低频改动，压成一行 -->
       <PipelineRow
         :name="t('plugins.maa_adapter.edit.maaDaily')"
-        :checked="dailyTasks.some(task => formData.Task[task.key])"
+        :checked="dailyTasks.some(task => formData.task[task.key])"
         :toggleable="false"
         :has-detail="false"
       >
@@ -224,9 +224,9 @@
             <a-checkbox
               v-for="task in dailyTasks"
               :key="task.key"
-              :checked="formData.Task[task.key]"
+              :checked="formData.task[task.key]"
               :disabled="loading"
-              @change="emitSave(`Task.${task.key}`, $event.target.checked)"
+              @change="emitSave(`task.${task.key}`, $event.target.checked)"
             >
               {{ task.label }}
             </a-checkbox>
@@ -238,12 +238,12 @@
       <PipelineRow
         :name="t('plugins.maa_adapter.edit.maaSwitchTheme')"
         :summary="
-          formData.Task.IfSwitchTheme ? t('plugins.maa_adapter.edit.maaSwitchThemeHint') : ''
+          formData.task.if_switch_theme ? t('plugins.maa_adapter.edit.maaSwitchThemeHint') : ''
         "
-        :checked="formData.Task.IfSwitchTheme"
+        :checked="formData.task.if_switch_theme"
         :disabled="loading"
         :has-detail="false"
-        @change="emitSave('Task.IfSwitchTheme', $event)"
+        @change="emitSave('task.if_switch_theme', $event)"
       />
     </div>
   </div>
@@ -270,7 +270,7 @@ import {
 const { t } = useI18n()
 
 type SelectOption = { label: string; value: string }
-// 基建班次选项：时段由后端随选项下发（前端拿不到 Data.CustomInfrast）
+// 基建班次选项：时段由后端随选项下发（前端拿不到 data.custom_infrast）
 type InfrastPlanOption = { label: string; value: string; period?: string | null }
 
 const formData = defineModel<any>('formData', { required: true })
@@ -315,36 +315,36 @@ const emit = defineEmits<{
 const emitSave = (key: string, value: any) => emit('save', key, value)
 
 const dailyTasks = [
-  { key: 'IfRecruit', label: t('plugins.maa_adapter.edit.maaRecruit') },
-  { key: 'IfMall', label: t('plugins.maa_adapter.edit.maaMall') },
-  { key: 'IfAward', label: t('core.edit.claimRewards') },
+  { key: 'if_recruit', label: t('plugins.maa_adapter.edit.maaRecruit') },
+  { key: 'if_mall', label: t('plugins.maa_adapter.edit.maaMall') },
+  { key: 'if_award', label: t('core.edit.claimRewards') },
 ] as const
 
-const annihilationEnabled = computed(() => formData.value.Task.Annihilation !== 'Close')
+const annihilationEnabled = computed(() => formData.value.task.annihilation !== 'Close')
 
 // 剿灭周按用户区服的游戏日换日；绿票购买月份固定按 UTC+4，与后端一致。
-const gameDayOffset = () => getGameDayOffset(formData.value.Info.Server)
+const gameDayOffset = () => getGameDayOffset(formData.value.info.server)
 const serverWeekMarker = () => currentWeekMarker(new Date(), gameDayOffset())
 
 const annihilationCompletedThisWeek = computed(
-  () => formData.value.Data?.AnnihilationCompletedWeek === serverWeekMarker()
+  () => formData.value.data?.annihilation_completed_week === serverWeekMarker()
 )
 
 // 关闭时记住原关卡，重新打开直接恢复，省掉一次下拉选择
 let lastAnnihilationStage = 'Annihilation'
 const handleAnnihilationToggle = (checked: boolean) => {
   if (checked) {
-    emitSave('Task.Annihilation', lastAnnihilationStage)
+    emitSave('task.annihilation', lastAnnihilationStage)
   } else {
-    lastAnnihilationStage = formData.value.Task.Annihilation || 'Annihilation'
-    emitSave('Task.Annihilation', 'Close')
+    lastAnnihilationStage = formData.value.task.annihilation || 'Annihilation'
+    emitSave('task.annihilation', 'Close')
   }
 }
 
 const annihilationSummary = computed(() =>
   summarizeAnnihilation(
-    formData.value.Task.Annihilation,
-    formData.value.Task.AnnihilationStartWeekday || 'Monday',
+    formData.value.task.annihilation,
+    formData.value.task.annihilation_start_weekday || 'monday',
     annihilationCompletedThisWeek.value
   )
 )
@@ -414,18 +414,18 @@ const infrastHint = computed(() => {
 })
 
 const infrastSummary = computed(() => {
-  const customLabel = [formData.value.Task.InfrastName, infrastSelectLabel.value]
+  const customLabel = [formData.value.task.infrast_name, infrastSelectLabel.value]
     .filter(Boolean)
     .join(' · ')
   return summarizeInfrast(
-    formData.value.Task.IfInfrast,
-    formData.value.Task.InfrastMode,
+    formData.value.task.if_infrast,
+    formData.value.task.infrast_mode,
     customLabel
   )
 })
 
 const greenTicketStoreDoneThisMonth = computed(() => {
-  const completedAt = formData.value.Data?.GreenTicketStoreMonth
+  const completedAt = formData.value.data?.green_ticket_store_month
   return (
     Boolean(completedAt) &&
     currentMonthMarker(new Date(completedAt), 4) === currentMonthMarker(new Date(), 4)
@@ -433,7 +433,7 @@ const greenTicketStoreDoneThisMonth = computed(() => {
 })
 
 const greenTicketStoreSummary = computed(() => {
-  if (!formData.value.Task.IfGreenTicketStore) return ''
+  if (!formData.value.task.if_green_ticket_store) return ''
   const status = greenTicketStoreDoneThisMonth.value
     ? t('plugins.maa_adapter.edit.maaDone')
     : t('plugins.maa_adapter.edit.maaNotDone')

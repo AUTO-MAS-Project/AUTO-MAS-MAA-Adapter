@@ -6,12 +6,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
+from app.config import ConfigCollection
+from app.core.config.manager import AppConfig
+
 from maa_adapter.config.script import MaaConfig
 from maa_adapter.config.user import MaaUserConfig
 from maa_adapter.cultivate import Progression
-
-from app.config import ConfigCollection
-from app.core.config.manager import AppConfig
 
 STAGES = [
     {"Value": "TL-9", "Drop": "31113"},
@@ -40,9 +40,9 @@ async def migration_host(monkeypatch):
     script_uid = config.ScriptConfig.add(MaaConfig)
     await config.ScriptConfig.commit()
     script = config.ScriptConfig[script_uid]
-    user_uid = script.UserData.add(MaaUserConfig)
-    await script.UserData.commit()
-    return config, script, script.UserData[user_uid]
+    user_uid = script.users.add(MaaUserConfig)
+    await script.users.commit()
+    return config, script, script.users[user_uid]
 
 
 @pytest.mark.asyncio
@@ -82,8 +82,8 @@ async def test_migration_keeps_the_existing_owned_cultivation_commit_guard(
         },
     )
     assert "owned" in {
-        row["operator_id"] for row in json.loads(user.Task.CultivateTargets)
+        row["operator_id"] for row in json.loads(user.task.cultivate_targets)
     }
-    assert json.loads(user.Task.EventDepotMaintainPlans) == [
+    assert json.loads(user.task.event_depot_maintain_plans) == [
         {"StageType": "material", "StageIndex": 1, "DropCount": 999}
     ]

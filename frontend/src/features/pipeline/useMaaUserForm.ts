@@ -12,28 +12,28 @@ export function useMaaUserForm(panel: PluginPanelContext) {
   const formData = reactive<any>({
     userName: '',
     userId: '',
-    Info: { ...defaults.Info },
-    Task: { ...defaults.Task },
-    Stage: { ...defaults.Stage },
-    Notify: { ...defaults.Notify },
-    Data: { ...defaults.Data },
+    info: { ...defaults.info },
+    task: { ...defaults.task },
+    stage: { ...defaults.stage },
+    notify: { ...defaults.notify },
+    data: { ...defaults.data },
   })
 
   watch(
     [panel.values, panel.configRevision],
     ([latest]) => {
-      const info = { ...defaults.Info, ...(latest.Info ?? {}) }
-      const task = { ...defaults.Task, ...(latest.Task ?? {}) }
-      const stage = { ...defaults.Stage, ...(latest.Stage ?? {}) }
-      const notify = { ...defaults.Notify, ...(latest.Notify ?? {}) }
-      const data = { ...defaults.Data, ...(latest.Data ?? {}) }
-      formData.userName = String(info.Name ?? '')
-      formData.userId = String(info.Id ?? '')
-      Object.assign(formData.Info, info)
-      Object.assign(formData.Task, task)
-      Object.assign(formData.Stage, stage)
-      Object.assign(formData.Notify, notify)
-      Object.assign(formData.Data, data)
+      const info = { ...defaults.info, ...(latest.info ?? {}) }
+      const task = { ...defaults.task, ...(latest.task ?? {}) }
+      const stage = { ...defaults.stage, ...(latest.stage ?? {}) }
+      const notify = { ...defaults.notify, ...(latest.notify ?? {}) }
+      const data = { ...defaults.data, ...(latest.data ?? {}) }
+      formData.userName = String(info.name ?? '')
+      formData.userId = String(info.id ?? '')
+      Object.assign(formData.info, info)
+      Object.assign(formData.task, task)
+      Object.assign(formData.stage, stage)
+      Object.assign(formData.notify, notify)
+      Object.assign(formData.data, data)
     },
     { immediate: true, deep: true }
   )

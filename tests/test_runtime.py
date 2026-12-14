@@ -7,8 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from app.core import Config
+from app.models.config.plugin_emulator import EmulatorDeviceEntry
 from app.models.task import TaskMode
 from maa_runtime import dispatch
 from maa_runtime import runtime as runtime
@@ -19,11 +19,11 @@ async def test_account_configuration_directory_follows_maa_source(runtime):
     user, script = runtime.user, runtime.script
     assert Path(user.info.config_path) == runtime.install / "config"
 
-    script.Info.Path = None
+    script.info.path = None
     await script.commit()
     assert user.info.config_path == ""
 
-    user.Info.Base = "shared"
+    user.info.mode = "shared"
     await user.commit()
     assert Path(user.info.config_path) == (
         Config.data_path / str(script.uid) / "Default" / "ConfigFile"
@@ -34,19 +34,36 @@ async def test_account_configuration_directory_follows_maa_source(runtime):
 @pytest.mark.parametrize("mode", [TaskMode.SCRIPT_CONFIG, TaskMode.SCRIPT_VIEW])
 @pytest.mark.parametrize("account", [True, False])
 async def test_session_uses_real_dispatch_and_preserves_native_config(
-    runtime, mode, account
+    runtime, mode, account, monkeypatch
 ):
     """验证配置与查看会话经过真实 L2 至 L4 调度，并在结束后保留原安装的原生配置。"""
-    runtime.user.Info.Status = False
-    runtime.user.Info.RemainedDay = 0
+    runtime.user.info.enabled = False
+    runtime.user.info.remained_day = 0
     await runtime.user.commit()
+    shared = Config.data_path / str(runtime.sid) / "Default" / "ConfigFile"
+    shared.mkdir(parents=True, exist_ok=True)
+    (shared / "origin.txt").write_text("shared", encoding="utf-8")
+    marker = runtime.install / "config" / "origin.txt"
+    open_process = runtime.process.open_process
+
+    async def check_source(process, *args, **kwargs):
+        if account:
+            assert not marker.exists()
+        else:
+            assert marker.read_text("utf-8") == "shared"
+        await open_process(process, *args, **kwargs)
+
+    monkeypatch.setattr(runtime.process, "open_process", check_source)
     execution = await dispatch(runtime, mode, account=account)
     await asyncio.wait_for(execution.accomplish.wait(), timeout=10)
     assert execution.error is None
     assert execution.task_info.info.status == "success", [
         (x.info.status, x.current.log) for x in execution.task_info.scripts.values()
     ]
+    runtime.emulator.open.assert_not_awaited()
+    runtime.emulator.close.assert_not_awaited()
     assert len(runtime.opened) == 1
+    assert not marker.exists()
     assert not runtime.script.is_locked
     assert not runtime.user.is_locked
     assert {
@@ -56,26 +73,64 @@ async def test_session_uses_real_dispatch_and_preserves_native_config(
 
 
 @pytest.mark.asyncio
+async def test_auto_proxy_requires_host_emulator(runtime):
+    runtime.script.game.game_id = "-"
+    await runtime.script.commit()
+    execution = await dispatch(runtime, TaskMode.AUTO_PROXY)
+    await asyncio.wait_for(execution.accomplish.wait(), timeout=10)
+    assert execution.task_info.info.status == "error"
+    runtime.emulator.open.assert_not_awaited()
+    assert not runtime.opened
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "outcome, check_game_update",
-    [("success", False), ("error", False), ("cancelled", False), ("success", True)],
+    "outcome, check_game_update, transition",
+    [
+        ("success", False, "ExitEmulator"),
+        ("error", False, "ExitEmulator"),
+        ("cancelled", False, "ExitEmulator"),
+        ("success", True, "NoAction"),
+        ("success", True, "ExitGame"),
+    ],
 )
 async def test_auto_proxy_through_real_dispatch(
-    runtime, monkeypatch, outcome, check_game_update
+    runtime, monkeypatch, outcome, check_game_update, transition
 ):
     """使用受控日志驱动自动代理成功、异常或取消结果，验证真实调度及原生配置恢复。"""
-    import maa_adapter.tasks.auto_proxy as auto_module
-    import maa_adapter.tasks.manager as manager_module
-
     from app.core import Publisher
     from app.core.ws import protocol
     from app.models.emulator import DeviceStatus
     from app.utils.common.game_update import GameUpdateResult
 
+    import maa_adapter.tasks.auto_proxy as auto_module
+    import maa_adapter.tasks.manager as manager_module
+
     startup_logs = []
     maa_start_logs = []
     monitor_ready_logs = []
-    runtime.script.Run.IfCheckGameUpdate = check_game_update
+    runtime.script.run.if_check_game_update = check_game_update
+    runtime.script.run.task_transition_method = transition
+    count = 1
+    if outcome == "success":
+        # 第二个旧账号曾独立选择其他实例，三种切换方式都必须使用托管实例。
+        game = Config.GameConfig[runtime.script.game.game_id]
+        other = game.devices.add(EmulatorDeviceEntry, payload={"info": {"index": "1"}})
+        await game.devices.commit()
+        runtime.script.users.add(
+            type(runtime.user),
+            payload={
+                "game": {"game_id": str(game.uid), "device_id": str(other)},
+                "info": {
+                    "name": "second",
+                    "mode": "native",
+                    "enabled": True,
+                    "if_quick_config": False,
+                },
+            },
+        )
+        await runtime.script.users.commit()
+        count = 2
     runtime.emulator.getStatus = AsyncMock(return_value=DeviceStatus.OFFLINE)
     monkeypatch.setattr(
         manager_module,
@@ -137,10 +192,9 @@ async def test_auto_proxy_through_real_dispatch(
 
         async def stop(self):
             """提供测试日志观察器的空停止入口，保持正常收尾协议。"""
-            pass
 
     monkeypatch.setattr(auto_module, "LogMonitor", Monitor)
-    runtime.script.Run.RunTimesLimit = 1
+    runtime.script.run.run_times_limit = 1
     await runtime.script.commit()
     execution = await dispatch(runtime, TaskMode.AUTO_PROXY)
     if outcome == "cancelled":
@@ -156,12 +210,14 @@ async def test_auto_proxy_through_real_dispatch(
         )
         for x in execution.task_info.scripts.values()
     ]
-    assert runtime.emulator.open.await_count == (2 if check_game_update else 1)
-    assert startup_logs == [("正在启动模拟器\n", "正在启动模拟器\n")] * (
-        4 if check_game_update else 2
-    )
-    assert maa_start_logs == ["正在启动模拟器\n"]
-    assert monitor_ready_logs == [""]
+    starts = count + int(check_game_update)
+    assert runtime.emulator.open.await_count == starts
+    assert {call.args[0] for call in runtime.emulator.open.await_args_list} == {
+        runtime.script.game.device_id
+    }
+    assert startup_logs == [("正在启动模拟器\n", "正在启动模拟器\n")] * (2 * starts)
+    assert maa_start_logs == ["正在启动模拟器\n"] * count
+    assert monitor_ready_logs == [""] * count
     native_log = {
         "success": "任务已全部完成！",
         "error": "未选择任务",
@@ -172,13 +228,17 @@ async def test_auto_proxy_through_real_dispatch(
         and call.kwargs["data"].log == native_log
         for call in Publisher.send.await_args_list
     )
-    assert runtime.emulator.close.await_count >= 1
+    assert runtime.emulator.close.await_count == (
+        count if transition == "ExitEmulator" else 1
+    )
     assert not runtime.script.is_locked
     assert not runtime.user.is_locked
-    assert runtime.user.Data.ProxyTimes == (1 if outcome == "success" else 0)
-    assert runtime.record_history.await_count == 1
-    record = runtime.record_history.call_args.args[0]
-    assert record.status == outcome
+    assert runtime.user.data.proxy_times == (1 if outcome == "success" else 0)
+    assert runtime.record_history.await_count == count
+    assert all(
+        call.args[0].status == outcome
+        for call in runtime.record_history.await_args_list
+    )
     assert {
         name: (runtime.install / "config" / name).read_bytes()
         for name in runtime.original
@@ -207,15 +267,15 @@ async def test_maintenance_skips_without_opening_device(runtime, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_migrated_maa_keeps_native_notification_policy(runtime):
-    """验证迁入插件的 MAA 仍采用来源 Notify 分组控制用户统计通知。"""
+    """统一后的 notify 分组直接控制用户统计通知。"""
     from app.core.notify.manager import NotificationManager
 
-    runtime.user.Notify.Enabled = True
-    runtime.user.Notify.IfSendStatistic = True
+    runtime.user.notify.enabled = True
+    runtime.user.notify.if_send_statistic = True
     await runtime.user.commit()
-    assert not runtime.user.notify.enabled
+    assert runtime.user.notify.enabled
     notify = NotificationManager()
     assert len(notify.user_statistic_targets(runtime.user)) == 1
-    runtime.user.Notify.Enabled = False
+    runtime.user.notify.enabled = False
     await runtime.user.commit()
     assert notify.user_statistic_targets(runtime.user) == []

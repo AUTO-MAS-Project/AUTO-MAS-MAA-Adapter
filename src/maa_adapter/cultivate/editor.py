@@ -1,7 +1,8 @@
 import json
 import uuid
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Mapping
+from typing import Any
 
 from auto_mas_core.host.core import Config
 from auto_mas_core.host.utils import get_logger
@@ -24,7 +25,7 @@ async def refresh_cultivate_data(script_id: str) -> None:
     await refresh_data(Config.config_path, Config.proxy)
     bindings = {
         binding
-        for user_id in script_config.UserData.keys()
+        for user_id in script_config.users.keys()
         if (binding := _cultivate_skland_ref(script_config, str(user_id))) is not None
     }
     load_credential, save_credential = _cultivate_skland_callbacks()
@@ -59,7 +60,7 @@ async def get_cultivate_operators(
     # 来源，被过滤掉的干员会让已存目标显示成内部 ID（决策 40）
     try:
         raw_targets = json.loads(
-            script_config.UserData[uuid.UUID(user_id)].Task.CultivateTargets or "[]"
+            script_config.users[uuid.UUID(user_id)].task.cultivate_targets or "[]"
         )
     except (KeyError, TypeError, ValueError):
         raw_targets = []
@@ -139,9 +140,9 @@ def _cultivate_skland_ref(
 ) -> tuple[str, str] | None:
     """读用户配置的森空岛绑定；未绑定时返回 None。"""
 
-    user_config = script_config.UserData[uuid.UUID(user_id)]
-    account_uid = str(user_config.Task.CultivateSklandAccount or "").strip()
-    game_uid = str(user_config.Task.CultivateSklandUid or "").strip()
+    user_config = script_config.users[uuid.UUID(user_id)]
+    account_uid = str(user_config.task.cultivate_skland_account or "").strip()
+    game_uid = str(user_config.task.cultivate_skland_uid or "").strip()
     if not account_uid or not game_uid:
         return None
     return account_uid, game_uid
@@ -245,7 +246,7 @@ async def get_cultivate_preview(
         maa_data_dir=archive_dir,
         config_path=Config.config_path,
         proxy=Config.proxy,
-        today=game_now(script_config.UserData[uuid.UUID(user_id)].Info.Server).date(),
+        today=game_now(script_config.users[uuid.UUID(user_id)].info.server).date(),
         skland=skland,
     )
     # 目标干员当前练度（编辑器"当前等级 → 目标等级"展示用）；

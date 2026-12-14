@@ -18,12 +18,12 @@
               <FieldLabelWithHint :text="t('core.edit.scriptName')" variant="form" />
             </template>
             <a-input
-              v-model:value="formData.Info.Name"
+              v-model:value="formData.info.name"
               :placeholder="t('core.edit.enterScriptName')"
               size="large"
               class="modern-input"
               :disabled="disabled"
-              @blur="saveField('Info', 'Name', formData.Info.Name)"
+              @blur="saveField('info', 'name', formData.info.name)"
             />
           </a-form-item>
         </a-col>
@@ -37,7 +37,7 @@
               />
             </template>
             <PathPickerField
-              v-model="formData.Info.Path"
+              v-model="formData.info.path"
               mode="folder"
               :disabled="disabled"
               :placeholder="t('core.edit.pickFolderHoldingMaa')"
@@ -55,8 +55,8 @@
     <!-- 运行配置 -->
     <SectionCard variant="plain" :title="t('core.edit.runConfiguration')">
       <ScriptHardTimeoutField
-        v-model:value="formData.Run.HardTimeLimit"
-        @save="saveField('Run', 'HardTimeLimit', formData.Run.HardTimeLimit)"
+        v-model:value="formData.run.hard_time_limit"
+        @save="saveField('run', 'hard_time_limit', formData.run.hard_time_limit)"
       />
       <a-row :gutter="24">
         <a-col :span="12">
@@ -65,10 +65,10 @@
               <FieldLabelWithHint :text="t('core.edit.accountSwitchingMethod')" variant="form" />
             </template>
             <a-select
-              v-model:value="formData.Run.TaskTransitionMethod"
+              v-model:value="formData.run.task_transition_method"
               size="large"
               :disabled="disabled"
-              @change="saveField('Run', 'TaskTransitionMethod', $event)"
+              @change="saveField('run', 'task_transition_method', $event)"
             >
               <a-select-option value="ExitEmulator">{{
                 t('core.edit.restartEmulator')
@@ -84,12 +84,12 @@
         </a-col>
         <a-col :span="12">
           <ScriptRunLimitField
-            v-model="formData.Run.ProxyTimesLimit"
+            v-model="formData.run.proxy_times_limit"
             kind="daily"
             :label="t('core.edit.runsPerDayThis')"
             :hint="t('core.edit.skipRunOnceThis')"
             enhanced
-            @save="saveField('Run', 'ProxyTimesLimit', formData.Run.ProxyTimesLimit)"
+            @save="saveField('run', 'proxy_times_limit', formData.run.proxy_times_limit)"
           />
         </a-col>
       </a-row>
@@ -104,14 +104,16 @@
               />
             </template>
             <a-input-number
-              v-model:value="formData.Run.AnnihilationTimeLimit"
+              v-model:value="formData.run.annihilation_time_limit"
               :min="1"
               :max="9999"
               size="large"
               class="modern-number-input"
               style="width: 100%"
               :disabled="disabled"
-              @blur="saveField('Run', 'AnnihilationTimeLimit', formData.Run.AnnihilationTimeLimit)"
+              @blur="
+                saveField('run', 'annihilation_time_limit', formData.run.annihilation_time_limit)
+              "
             />
           </a-form-item>
         </a-col>
@@ -125,25 +127,25 @@
               />
             </template>
             <a-input-number
-              v-model:value="formData.Run.RoutineTimeLimit"
+              v-model:value="formData.run.routine_time_limit"
               :min="1"
               :max="9999"
               size="large"
               class="modern-number-input"
               style="width: 100%"
               :disabled="disabled"
-              @blur="saveField('Run', 'RoutineTimeLimit', formData.Run.RoutineTimeLimit)"
+              @blur="saveField('run', 'routine_time_limit', formData.run.routine_time_limit)"
             />
           </a-form-item>
         </a-col>
         <a-col :span="8">
           <ScriptRunLimitField
-            v-model="formData.Run.RunTimesLimit"
+            v-model="formData.run.run_times_limit"
             kind="retry"
             :label="t('core.edit.retryLimit')"
             :hint="t('core.edit.ifRunStillUnfinished')"
             enhanced
-            @save="saveField('Run', 'RunTimesLimit', formData.Run.RunTimesLimit)"
+            @save="saveField('run', 'run_times_limit', formData.run.run_times_limit)"
           />
         </a-col>
       </a-row>
@@ -162,11 +164,11 @@
               />
             </template>
             <a-select
-              v-model:value="formData.Run.IfCheckGameUpdate"
+              v-model:value="formData.run.if_check_game_update"
               size="large"
               style="width: 100%"
               :disabled="disabled"
-              @change="saveField('Run', 'IfCheckGameUpdate', $event)"
+              @change="saveField('run', 'if_check_game_update', $event)"
             >
               <a-select-option :value="true">{{ t('core.edit.yes') }}</a-select-option>
               <a-select-option :value="false">{{ t('core.edit.no') }}</a-select-option>
@@ -178,16 +180,16 @@
             <template #label>
               <FieldLabelWithHint
                 :text="t('core.edit.installGamePackageAutomatically')"
-                :hint="t('core.edit.whenClientDetectedAs')"
+                :hint="t('plugins.maa_adapter.script.config.run.if_auto_install_game_apk.tip')"
                 variant="form"
               />
             </template>
             <a-select
-              v-model:value="formData.Run.IfAutoInstallGameApk"
+              v-model:value="formData.run.if_auto_install_game_apk"
               size="large"
               style="width: 100%"
-              :disabled="disabled || !formData.Run.IfCheckGameUpdate"
-              @change="saveField('Run', 'IfAutoInstallGameApk', $event)"
+              :disabled="disabled || !formData.run.if_check_game_update"
+              @change="saveField('run', 'if_auto_install_game_apk', $event)"
             >
               <a-select-option :value="true">{{ t('core.edit.yes') }}</a-select-option>
               <a-select-option :value="false">{{ t('core.edit.no') }}</a-select-option>
@@ -204,14 +206,16 @@
               />
             </template>
             <a-input-number
-              v-model:value="formData.Run.GameUpdateTimeLimit"
+              v-model:value="formData.run.game_update_time_limit"
               :min="1"
               :max="9999"
               size="large"
               class="modern-number-input"
               style="width: 100%"
-              :disabled="disabled || !formData.Run.IfCheckGameUpdate"
-              @blur="saveField('Run', 'GameUpdateTimeLimit', formData.Run.GameUpdateTimeLimit)"
+              :disabled="disabled || !formData.run.if_check_game_update"
+              @blur="
+                saveField('run', 'game_update_time_limit', formData.run.game_update_time_limit)
+              "
             />
           </a-form-item>
         </a-col>
@@ -221,23 +225,23 @@
     <!-- 更新接管 -->
     <ProgramUpdateSettings
       :ready="!disabled"
-      :enabled="formData.Update.TakeoverEnabled"
-      :channel="formData.Update.Channel"
-      :cdk="formData.Update.MirrorChyanCDK"
+      :enabled="formData.updates.takeover_enabled"
+      :channel="formData.updates.channel"
+      :cdk="formData.updates.mirror_chyan_cdk"
       :title="t('core.edit.updateTakeover')"
       :hint="t('core.edit.updateTakeoverTip')"
       :cdk-hint="t('core.edit.updateTakeoverCdkTip')"
       @enabled="handleUpdateEnabled"
       @channel="handleUpdateChannel"
-      @cdk="formData.Update.MirrorChyanCDK = $event"
+      @cdk="formData.updates.mirror_chyan_cdk = $event"
       @save-cdk="handleSaveCdk"
     >
       <template #package-mode>
         <a-col :span="6">
           <UpdatePackageMode
-            v-model="formData.Update.PackageMode"
-            :disabled="disabled || !formData.Update.TakeoverEnabled"
-            @change="saveField('Update', 'PackageMode', $event)"
+            v-model="formData.updates.package_mode"
+            :disabled="disabled || !formData.updates.takeover_enabled"
+            @change="saveField('updates', 'package_mode', $event)"
           />
         </a-col>
       </template>
@@ -275,50 +279,50 @@ const pending = ref(0)
 const disabled = computed(() => panel.locked.value || panel.busy.value || pending.value > 0)
 
 const formData = reactive({
-  Info: {
-    Name: '新 MAA 托管',
-    Path: '',
+  info: {
+    name: '新 MAA 托管',
+    path: '',
   },
-  Run: {
-    HardTimeLimit: 120,
-    TaskTransitionMethod: 'ExitEmulator',
-    ProxyTimesLimit: 0,
-    AnnihilationTimeLimit: 40,
-    RoutineTimeLimit: 10,
-    RunTimesLimit: 3,
-    IfCheckGameUpdate: false,
-    IfAutoInstallGameApk: false,
-    GameUpdateTimeLimit: 60,
+  run: {
+    hard_time_limit: 120,
+    task_transition_method: 'ExitEmulator',
+    proxy_times_limit: 0,
+    annihilation_time_limit: 40,
+    routine_time_limit: 10,
+    run_times_limit: 3,
+    if_check_game_update: false,
+    if_auto_install_game_apk: false,
+    game_update_time_limit: 60,
   },
-  Update: {
-    TakeoverEnabled: false,
-    Channel: 'stable' as 'stable' | 'beta',
-    PackageMode: 'full' as 'full' | 'incremental',
-    MirrorChyanCDK: '',
+  updates: {
+    takeover_enabled: false,
+    channel: 'stable' as 'stable' | 'beta',
+    package_mode: 'full' as 'full' | 'incremental',
+    mirror_chyan_cdk: '',
   },
 })
 
 watch(
   [panel.values, panel.configRevision],
   ([latest]) => {
-    const info = latest.Info ?? {}
-    const run = latest.Run ?? {}
-    const upd = latest.Update ?? {}
-    formData.Info.Name = String(info.Name ?? '')
-    formData.Info.Path = info.Path == null ? '' : String(info.Path)
-    formData.Run.HardTimeLimit = Number(run.HardTimeLimit ?? 120)
-    formData.Run.TaskTransitionMethod = String(run.TaskTransitionMethod ?? 'ExitEmulator')
-    formData.Run.ProxyTimesLimit = Number(run.ProxyTimesLimit ?? 0)
-    formData.Run.AnnihilationTimeLimit = Number(run.AnnihilationTimeLimit ?? 40)
-    formData.Run.RoutineTimeLimit = Number(run.RoutineTimeLimit ?? 10)
-    formData.Run.RunTimesLimit = Number(run.RunTimesLimit ?? 3)
-    formData.Run.IfCheckGameUpdate = Boolean(run.IfCheckGameUpdate)
-    formData.Run.IfAutoInstallGameApk = Boolean(run.IfAutoInstallGameApk)
-    formData.Run.GameUpdateTimeLimit = Number(run.GameUpdateTimeLimit ?? 60)
-    formData.Update.TakeoverEnabled = Boolean(upd.TakeoverEnabled)
-    formData.Update.Channel = (upd.Channel === 'beta' ? 'beta' : 'stable')
-    formData.Update.PackageMode = (upd.PackageMode === 'incremental' ? 'incremental' : 'full')
-    formData.Update.MirrorChyanCDK = String(upd.MirrorChyanCDK ?? '')
+    const info = latest.info ?? {}
+    const run = latest.run ?? {}
+    const upd = latest.updates ?? {}
+    formData.info.name = String(info.name ?? '')
+    formData.info.path = info.path == null ? '' : String(info.path)
+    formData.run.hard_time_limit = Number(run.hard_time_limit ?? 120)
+    formData.run.task_transition_method = String(run.task_transition_method ?? 'ExitEmulator')
+    formData.run.proxy_times_limit = Number(run.proxy_times_limit ?? 0)
+    formData.run.annihilation_time_limit = Number(run.annihilation_time_limit ?? 40)
+    formData.run.routine_time_limit = Number(run.routine_time_limit ?? 10)
+    formData.run.run_times_limit = Number(run.run_times_limit ?? 3)
+    formData.run.if_check_game_update = Boolean(run.if_check_game_update)
+    formData.run.if_auto_install_game_apk = Boolean(run.if_auto_install_game_apk)
+    formData.run.game_update_time_limit = Number(run.game_update_time_limit ?? 60)
+    formData.updates.takeover_enabled = Boolean(upd.takeover_enabled)
+    formData.updates.channel = upd.channel === 'beta' ? 'beta' : 'stable'
+    formData.updates.package_mode = upd.package_mode === 'incremental' ? 'incremental' : 'full'
+    formData.updates.mirror_chyan_cdk = String(upd.mirror_chyan_cdk ?? '')
   },
   { immediate: true, deep: true }
 )
@@ -338,11 +342,11 @@ const saveField = async (group: string, field: string, value: PluginPanelValue) 
 const selectMaaPath = async () => {
   const picked = await panel.pickPath({
     mode: 'folder',
-    defaultPath: formData.Info.Path || undefined,
+    defaultPath: formData.info.path || undefined,
   })
   if (picked.path) {
-    formData.Info.Path = picked.path
-    saveField('Info', 'Path', picked.path)
+    formData.info.path = picked.path
+    saveField('info', 'path', picked.path)
   }
 }
 
@@ -359,13 +363,13 @@ const invalidateCdk = () => {
 }
 
 const refreshCdk = async () => {
-  if (disabled.value || !formData.Update.TakeoverEnabled || cdkChecking.value) return
+  if (disabled.value || !formData.updates.takeover_enabled || cdkChecking.value) return
   const seq = ++cdkSeq
   cdkChecking.value = true
   try {
     const res = await panelRequest<{ data: CdkState }>(panel, 'POST', '/mirror-cdk', {
       type: 'MAA',
-      cdk: formData.Update.MirrorChyanCDK ?? '',
+      cdk: formData.updates.mirror_chyan_cdk ?? '',
     })
     if (seq === cdkSeq) cdkState.value = res.data ?? null
   } catch {
@@ -375,9 +379,9 @@ const refreshCdk = async () => {
   }
 }
 
-watch(() => formData.Update.MirrorChyanCDK, invalidateCdk)
+watch(() => formData.updates.mirror_chyan_cdk, invalidateCdk)
 watch(
-  () => [disabled.value, formData.Update.TakeoverEnabled],
+  () => [disabled.value, formData.updates.takeover_enabled],
   () => {
     invalidateCdk()
     void refreshCdk()
@@ -387,17 +391,17 @@ watch(
 onScopeDispose(invalidateCdk)
 
 const handleUpdateEnabled = (enabled: boolean) => {
-  formData.Update.TakeoverEnabled = enabled
-  saveField('Update', 'TakeoverEnabled', enabled)
+  formData.updates.takeover_enabled = enabled
+  saveField('updates', 'takeover_enabled', enabled)
 }
 
 const handleUpdateChannel = (channel: 'stable' | 'beta') => {
-  formData.Update.Channel = channel
-  saveField('Update', 'Channel', channel)
+  formData.updates.channel = channel
+  saveField('updates', 'channel', channel)
 }
 
 const handleSaveCdk = () => {
-  saveField('Update', 'MirrorChyanCDK', formData.Update.MirrorChyanCDK ?? '')
+  saveField('updates', 'mirror_chyan_cdk', formData.updates.mirror_chyan_cdk ?? '')
   void refreshCdk()
 }
 </script>

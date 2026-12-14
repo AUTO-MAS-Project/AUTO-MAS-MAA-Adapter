@@ -9,7 +9,7 @@
           </a-breadcrumb-item>
           <a-breadcrumb-item>
             <a href="#" @click.prevent="emit('back')">
-              {{ formData?.Info?.Name || scriptName }}
+              {{ formData?.info?.name || scriptName }}
             </a>
           </a-breadcrumb-item>
           <a-breadcrumb-item>{{ t('core.maaCopilot.pageTitle') }}</a-breadcrumb-item>
@@ -31,9 +31,9 @@
     <div class="cultivation-body">
       <!-- 后端运行提示（养成暂停/降级等原因说明） -->
       <a-alert
-        v-if="formData?.Data?.CultivateNotice"
+        v-if="formData?.data?.cultivate_notice"
         class="cultivation-notice"
-        :message="formData.Data.CultivateNotice"
+        :message="formData.data.cultivate_notice"
         type="warning"
         show-icon
       />
@@ -152,7 +152,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const cultivationEnabled = computed(() => props.formData?.Task?.IfCultivate ?? false)
+const cultivationEnabled = computed(() => props.formData?.task?.if_cultivate ?? false)
 
 // ── 标签页与导入联动 ──
 const activeTab = ref('targets')
@@ -168,12 +168,13 @@ const handleCopilotImported = (operatorIds: string[]) => {
 
 // ── 森空岛绑定状态（编辑器与规划器按绑定口径只读/分析） ──
 const sklandBound = computed(
-  () => !!props.formData?.Task?.CultivateSklandAccount && !!props.formData?.Task?.CultivateSklandUid
+  () =>
+    !!props.formData?.task?.cultivate_skland_account && !!props.formData?.task?.cultivate_skland_uid
 )
 // 选项 value 为 "账号组UUID|游戏uid" 复合值：选中即拆回两个字段保存
 const sklandBoundComposite = computed(() => {
-  const account = String(props.formData?.Task?.CultivateSklandAccount ?? '')
-  const uid = String(props.formData?.Task?.CultivateSklandUid ?? '')
+  const account = String(props.formData?.task?.cultivate_skland_account ?? '')
+  const uid = String(props.formData?.task?.cultivate_skland_uid ?? '')
   return account && uid ? `${account}|${uid}` : undefined
 })
 </script>

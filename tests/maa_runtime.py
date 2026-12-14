@@ -6,13 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest_asyncio
-from auto_mas_core.host.utils import io
-from maa_adapter.config.plan import MaaPlanConfig
-from maa_adapter.config.script import MaaConfig
-from maa_adapter.config.user import MaaUserConfig
-from maa_adapter.native.presets import get_maa_base_preset
-from maa_adapter.tasks.manager import MaaManager
-
 from app.config import ConfigCollection, config_manager
 from app.core import Config
 from app.core.background_tasks import BackgroundTaskRegistry
@@ -23,10 +16,20 @@ from app.models.config import (
     QueueConfig,
     ScriptEntry,
 )
+from app.models.config.plugin import PluginRecord
 from app.models.config.plugin_emulator import EmulatorDeviceEntry, EmulatorEntry
 from app.models.emulator import DeviceInfo, DeviceRef, DeviceStatus
 from app.models.task import TaskMode
 from app.plugin.base.emulator import EmulatorControl
+from app.plugin.calls import CallGate
+from app.plugin.types import PluginState
+from auto_mas_core.host.utils import io
+
+from maa_adapter.config.plan import MaaPlanConfig
+from maa_adapter.config.script import MaaConfig
+from maa_adapter.config.user import MaaUserConfig
+from maa_adapter.native.presets import get_maa_base_preset
+from maa_adapter.tasks.manager import MaaManager
 
 
 @pytest_asyncio.fixture
@@ -41,11 +44,23 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     device_id = games[eid].devices.add(EmulatorDeviceEntry)
     await games[eid].devices.commit()
     monkeypatch.setattr(Config, "GameConfig", games)
-    from maa_adapter.plugin import Plugin as MaaPlugin
-
     from app.core import Plugin
 
-    monkeypatch.setattr(Plugin, "script_types", {"maa": MaaPlugin.decl})
+    from maa_adapter.plugin import Plugin as MaaPlugin
+
+    registry = ConfigCollection.build([PluginRecord])
+    await registry.activate()
+    record_uid = registry.add(
+        PluginRecord,
+        payload={"info": {"plugin_name": "maa_adapter", "state": PluginState.ENABLED}},
+    )
+    await registry.commit()
+    record = registry[record_uid]
+    record._plugin_cls = MaaPlugin
+    record._plugin = MaaPlugin(record=record)
+    monkeypatch.setattr(Config, "plugin_registry", registry)
+    monkeypatch.setattr(Plugin, "script_types", {record_uid: MaaPlugin.decl})
+    monkeypatch.setattr(Plugin, "_calls", {record_uid: CallGate()})
     scripts = ConfigCollection[ScriptEntry].build([MaaConfig], name="ScriptConfig")
     await scripts.activate()
     plans = ConfigCollection[PlanEntry].build([MaaPlanConfig], name="PlanConfig")
@@ -75,7 +90,7 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     sid = scripts.add(
         MaaConfig,
         payload={
-            "Info": {"Name": "fresh MAA", "Path": str(install)},
+            "info": {"name": "fresh MAA", "path": str(install)},
             "game": {"game_id": str(eid), "device_id": str(device_id)},
         },
     )
@@ -83,12 +98,13 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     user = scripts[sid].users.add(
         MaaUserConfig,
         payload={
-            "Info": {
-                "Name": "native account",
-                "Base": "native",
-                "Status": True,
-                "IfQuickConfig": False,
-            }
+            "game": {"game_id": "@parent"},
+            "info": {
+                "name": "native account",
+                "mode": "native",
+                "enabled": True,
+                "if_quick_config": False,
+            },
         },
     )
     await scripts[sid].users.commit()
@@ -162,11 +178,9 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
 
         async def close(self):
             """提供测试进程的空关闭入口，避免操作作者环境中的真实 MAA。"""
-            pass
 
         async def kill(self):
             """提供测试进程的空强制停止入口，保留调度收尾调用路径。"""
-            pass
 
     import maa_adapter.tasks.manager as manager_module
     import maa_adapter.tasks.session as worker_module
@@ -191,7 +205,9 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     monkeypatch.setattr("app.task.history_core.BackgroundTaskManager", background)
     manager = _TaskManager()
     monkeypatch.setattr("app.core.task_manager.TaskManager", manager)
-    manager.plugin_expander = lambda runtime, config: MaaManager(runtime, config)
+    manager.plugin_expander = lambda runtime, config, *, device=None: MaaManager(
+        runtime, config, device=device
+    )
     state = SimpleNamespace(
         manager=manager,
         script=scripts[sid],
@@ -226,10 +242,13 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
 
 async def dispatch(state, mode, *, account=True):
     """按指定模式和账号范围组装任务树，通过真实任务管理器启动并返回执行对象。"""
+    ids = (
+        [str(uid) for uid, _ in state.script.users.items()] if account else ["default"]
+    )
     tree = {
         0: {
             "uid": str(state.sid),
-            "children": {0: {"uid": str(state.user_id) if account else "default"}},
+            "children": {idx: {"uid": uid} for idx, uid in enumerate(ids)},
         }
     }
     if mode == TaskMode.AUTO_PROXY:
