@@ -5,11 +5,11 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from maa_adapter.updates import fluxdown
-
 from app.core import downloads as host_downloads
 from app.models.config import GlobalConfig
 from tests.config_support import activate_config
+
+from maa_adapter.updates import fluxdown
 
 
 @pytest.mark.asyncio
@@ -55,7 +55,7 @@ async def test_official_package_selection_for_prefetch_and_download(
     )
     monkeypatch.setattr(fluxdown, "use_maa_github_update", lambda *args, **kwargs: True)
     config = SimpleNamespace(
-        Update=SimpleNamespace(PackageMode=package_mode, Channel="beta")
+        updates=SimpleNamespace(package_mode=package_mode, channel="beta")
     )
     root = tmp_path / "maa"
     config_dir = root / "config"

@@ -23,7 +23,7 @@ export function useStageState(options: {
   const { t } = useI18n()
 
   const stageOptions = ref<SelectOption[]>([])
-  const server = computed(() => String(formData.Info.Server || 'Official'))
+  const server = computed(() => String(formData.info.server || 'Official'))
   const maxSeries = computed(() => maxSeriesForServer(server.value))
   const activityByServer = ref<Partial<Record<string, ActivityOverview>>>({})
   const activity = computed(() => activityByServer.value[server.value])
@@ -42,15 +42,15 @@ export function useStageState(options: {
   }
 
   const loadStageOptions = async () => {
-    const server = String(formData.Info.Server || 'Official')
+    const server = String(formData.info.server || 'Official')
     try {
       const res = await panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/stages/options', {
         type: 'User',
         server,
       })
       stageOptions.value = res.data ?? []
-      for (const field of ['Stage', 'Stage_1', 'Stage_2', 'Stage_3'] as const) {
-        appendCustomStage(String(formData.Stage[field] ?? ''))
+      for (const field of ['stage', 'stage_1', 'stage_2', 'stage_3'] as const) {
+        appendCustomStage(String(formData.stage[field] ?? ''))
       }
     } catch {
       // 忽略首次离线失败，保留当前值
@@ -93,7 +93,7 @@ export function useStageState(options: {
   const planStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const planDayFields = ref<Record<string, any> | null>(null)
   const isPlanMode = computed(() =>
-    Boolean(formData.Stage.StageMode && formData.Stage.StageMode !== 'Fixed')
+    Boolean(formData.stage.stage_mode && formData.stage.stage_mode !== 'Fixed')
   )
 
   const loadPlanOptions = async () => {
@@ -114,7 +114,7 @@ export function useStageState(options: {
   }
 
   const displayStageModeOptions = computed(() => {
-    const mode = String(formData.Stage.StageMode ?? 'Fixed')
+    const mode = String(formData.stage.stage_mode ?? 'Fixed')
     if (!mode || mode === 'Fixed' || stageModeOptions.value.some(opt => opt.value === mode)) {
       return stageModeOptions.value
     }
@@ -129,34 +129,34 @@ export function useStageState(options: {
   })
 
   const displayMedicineNumb = computed(() =>
-    isPlanMode.value && planDayFields.value?.MedicineNumb !== undefined
-      ? Number(planDayFields.value.MedicineNumb)
-      : Number(formData.Stage.MedicineNumb ?? 0)
+    isPlanMode.value && planDayFields.value?.medicine_numb !== undefined
+      ? Number(planDayFields.value.medicine_numb)
+      : Number(formData.stage.medicine_numb ?? 0)
   )
   const displaySeriesNumb = computed(() =>
-    isPlanMode.value && planDayFields.value?.SeriesNumb !== undefined
-      ? String(planDayFields.value.SeriesNumb)
-      : String(formData.Stage.SeriesNumb ?? '0')
+    isPlanMode.value && planDayFields.value?.series_numb !== undefined
+      ? String(planDayFields.value.series_numb)
+      : String(formData.stage.series_numb ?? '0')
   )
   const displayStage = computed(() =>
-    isPlanMode.value && planDayFields.value?.Stage !== undefined
-      ? String(planDayFields.value.Stage)
-      : String(formData.Stage.Stage ?? '-')
+    isPlanMode.value && planDayFields.value?.stage !== undefined
+      ? String(planDayFields.value.stage)
+      : String(formData.stage.stage ?? '-')
   )
   const displayStage1 = computed(() =>
-    isPlanMode.value && planDayFields.value?.Stage_1 !== undefined
-      ? String(planDayFields.value.Stage_1)
-      : String(formData.Stage.Stage_1 ?? '')
+    isPlanMode.value && planDayFields.value?.stage_1 !== undefined
+      ? String(planDayFields.value.stage_1)
+      : String(formData.stage.stage_1 ?? '')
   )
   const displayStage2 = computed(() =>
-    isPlanMode.value && planDayFields.value?.Stage_2 !== undefined
-      ? String(planDayFields.value.Stage_2)
-      : String(formData.Stage.Stage_2 ?? '')
+    isPlanMode.value && planDayFields.value?.stage_2 !== undefined
+      ? String(planDayFields.value.stage_2)
+      : String(formData.stage.stage_2 ?? '')
   )
   const displayStage3 = computed(() =>
-    isPlanMode.value && planDayFields.value?.Stage_3 !== undefined
-      ? String(planDayFields.value.Stage_3)
-      : String(formData.Stage.Stage_3 ?? '')
+    isPlanMode.value && planDayFields.value?.stage_3 !== undefined
+      ? String(planDayFields.value.stage_3)
+      : String(formData.stage.stage_3 ?? '')
   )
   const planTooltip = computed(() => (isPlanMode.value ? t('core.edit.fromPlan') : ''))
   const fightSummary = computed(() =>
@@ -164,11 +164,10 @@ export function useStageState(options: {
       ? ''
       : summarizeFight(
           {
-            enabled: Boolean(formData.Task.IfFight),
+            enabled: Boolean(formData.task.if_fight),
             planLabel: isPlanMode.value
-              ? displayStageModeOptions.value.find(
-                  opt => opt.value === formData.Stage.StageMode
-                )?.label || ''
+              ? displayStageModeOptions.value.find(opt => opt.value === formData.stage.stage_mode)
+                  ?.label || ''
               : '',
             stage: displayStage.value,
             series: displaySeriesNumb.value,
@@ -183,10 +182,7 @@ export function useStageState(options: {
     void loadActivityStages(false)
   })
   watch(
-    [
-      () => String(formData.Stage.StageMode ?? 'Fixed'),
-      server,
-    ],
+    [() => String(formData.stage.stage_mode ?? 'Fixed'), server],
     async ([mode, server], _previous, onCleanup) => {
       let active = true
       onCleanup(() => {

@@ -10,7 +10,7 @@
           :aria-label="t('core.maaCopilot.enableTitle')"
           :checked="enabled"
           :disabled="loading"
-          @change="emit('save', 'Task.IfCultivate', $event)"
+          @change="emit('save', 'task.if_cultivate', $event)"
         />
       </div>
       <div class="setting-row">
@@ -39,9 +39,9 @@
         <div class="setting-control execution-checks">
           <span class="monthly-card-setting">
             <a-checkbox
-              :checked="formData?.Task?.CultivateMonthlyCard ?? false"
+              :checked="formData?.task?.cultivate_monthly_card ?? false"
               :disabled="loading"
-              @change="emit('save', 'Task.CultivateMonthlyCard', $event.target.checked)"
+              @change="emit('save', 'task.cultivate_monthly_card', $event.target.checked)"
               >{{ t('core.maaCopilot.monthlyCard') }}</a-checkbox
             >
             <a-tooltip :title="t('core.maaCopilot.monthlyCardHint')" :trigger="['hover', 'focus']">
@@ -55,22 +55,22 @@
             </a-tooltip>
           </span>
           <a-checkbox
-            :checked="formData?.Task?.CultivateAutoRaise ?? false"
+            :checked="formData?.task?.cultivate_auto_raise ?? false"
             :disabled="loading"
-            @change="emit('save', 'Task.CultivateAutoRaise', $event.target.checked)"
+            @change="emit('save', 'task.cultivate_auto_raise', $event.target.checked)"
             >{{ t('plugins.maa_adapter.edit.maaCultivateAutoRaise') }}</a-checkbox
           >
           <a-checkbox
-            :checked="formData?.Task?.CultivateSkipDuringActivity ?? false"
+            :checked="formData?.task?.cultivate_skip_during_activity ?? false"
             :disabled="loading"
-            @change="emit('save', 'Task.CultivateSkipDuringActivity', $event.target.checked)"
+            @change="emit('save', 'task.cultivate_skip_during_activity', $event.target.checked)"
             >{{ t('plugins.maa_adapter.edit.maaCultivateSkipActivity') }}</a-checkbox
           >
           <a-checkbox
-            :checked="formData?.Task?.CultivateSkipDuringResourceCollection ?? false"
+            :checked="formData?.task?.cultivate_skip_during_resource_collection ?? false"
             :disabled="loading"
             @change="
-              emit('save', 'Task.CultivateSkipDuringResourceCollection', $event.target.checked)
+              emit('save', 'task.cultivate_skip_during_resource_collection', $event.target.checked)
             "
             >{{ t('plugins.maa_adapter.edit.maaCultivateSkipResource') }}</a-checkbox
           >
@@ -86,14 +86,14 @@
         <span class="setting-desc">{{ t('core.maaStaminaPipeline.quotaCountHint') }}</span>
         <a-input-number
           class="setting-control quota-control"
-          :value="formData?.Task?.[field.key]"
+          :value="formData?.task?.[field.key]"
           :min="0"
           :max="9999"
           :precision="0"
           allow-clear
           :placeholder="t('core.maaStaminaPipeline.quotaCountPlaceholder')"
           :disabled="loading"
-          @change="emit('save', 'Task.' + field.key, $event)"
+          @change="emit('save', 'task.' + field.key, $event)"
         />
       </div>
     </div>
@@ -157,8 +157,8 @@ const MONTHLY_CARD_SANITY = 80
 
 /* 理智药与源石在 MAA 侧同构；留空沿用 MAA 原计划设置，填数字才覆盖 */
 const cultivateQuotas: QuotaField[] = [
-  { key: 'CultivateMedicineNumb', labelKey: 'core.maaStaminaPipeline.cultivateMedicineCount' },
-  { key: 'CultivateStoneNumb', labelKey: 'core.maaStaminaPipeline.cultivateStoneCount' },
+  { key: 'cultivate_medicine_numb', labelKey: 'core.maaStaminaPipeline.cultivateMedicineCount' },
+  { key: 'cultivate_stone_numb', labelKey: 'core.maaStaminaPipeline.cultivateStoneCount' },
 ]
 
 const props = defineProps<{
@@ -208,14 +208,14 @@ const handleSklandRoleChange = (value: unknown) => {
   const composite = String(value ?? '')
   if (!composite) {
     // 清空 = 解除绑定（后端按两个字段均为空视为未绑定）
-    emit('save', 'Task.CultivateSklandAccount', '')
-    emit('save', 'Task.CultivateSklandUid', '')
+    emit('save', 'task.cultivate_skland_account', '')
+    emit('save', 'task.cultivate_skland_uid', '')
     return
   }
   const separator = composite.indexOf('|')
   if (separator <= 0) return
-  emit('save', 'Task.CultivateSklandAccount', composite.slice(0, separator))
-  emit('save', 'Task.CultivateSklandUid', composite.slice(separator + 1))
+  emit('save', 'task.cultivate_skland_account', composite.slice(0, separator))
+  emit('save', 'task.cultivate_skland_uid', composite.slice(separator + 1))
 }
 const onRoleDropdownVisible = (visible: boolean) => {
   if (visible && !props.sklandRoleLoading && !props.sklandRoleOptions.length) {
@@ -227,7 +227,7 @@ onMounted(() => {
 })
 
 // ── 总览统计 ──
-const statRows = computed(() => parseCultivateTargets(props.formData?.Task?.CultivateTargets))
+const statRows = computed(() => parseCultivateTargets(props.formData?.task?.cultivate_targets))
 const statOperators = computed(() => statRows.value.length)
 const statGoals = computed(() =>
   statRows.value.reduce(
@@ -257,7 +257,7 @@ const statMaterialTime = computed(() => {
   const dailySanity =
     DAILY_SANITY +
     WEEKLY_SANITY / 7 +
-    (props.formData?.Task?.CultivateMonthlyCard ? MONTHLY_CARD_SANITY : 0)
+    (props.formData?.task?.cultivate_monthly_card ? MONTHLY_CARD_SANITY : 0)
   return t('core.maaCopilot.materialTimeDays', { days: Math.ceil(sanity / dailySanity) })
 })
 </script>

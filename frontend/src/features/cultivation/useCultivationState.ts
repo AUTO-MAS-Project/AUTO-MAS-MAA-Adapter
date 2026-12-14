@@ -60,7 +60,11 @@ export function useCultivationState(options: {
     sklandRoleLoading.value = true
     sklandRoleError.value = ''
     try {
-      const res = await panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/maa/cultivate/skland/bindings')
+      const res = await panelRequest<{ data: SelectOption[] }>(
+        panel,
+        'POST',
+        '/maa/cultivate/skland/bindings'
+      )
       sklandRoleOptions.value = res.data ?? []
     } catch (e) {
       sklandRoleError.value = e instanceof Error ? e.message : String(e)
@@ -91,7 +95,7 @@ export function useCultivationState(options: {
     content: string,
     format: 'clipboard' | 'targets' = 'clipboard'
   ): Promise<CultivateImportResult> => {
-    const existing = parseCultivateTargets(String(formData.Task.CultivateTargets ?? '[]'))
+    const existing = parseCultivateTargets(String(formData.task.cultivate_targets ?? '[]'))
     let incoming = [] as ReturnType<typeof parseCultivateTargets>
     let skipped: string[] = []
     if (format === 'targets') {
@@ -109,7 +113,7 @@ export function useCultivationState(options: {
     const merged = mergeCultivateTargets(existing, incoming)
     const serialized = serializeCultivateTargets(merged.rows)
     if (merged.result.operatorIds.length) {
-      await handleFieldSave('Task.CultivateTargets', serialized)
+      await handleFieldSave('task.cultivate_targets', serialized)
     }
     return { ...merged.result, skipped }
   }
@@ -120,13 +124,13 @@ export function useCultivationState(options: {
 
   const cultivateManaging = ref(false)
   provide(cultivateManagementKey, {
-    managed: computed(() => Boolean(formData.Task.CultivateAllOwned)),
+    managed: computed(() => Boolean(formData.task.cultivate_all_owned)),
     managing: readonly(cultivateManaging),
     setManaged: async enabled => {
       if (cultivateManaging.value || disabled.value || !userId.value) return
       cultivateManaging.value = true
       try {
-        await handleFieldSave('Task.CultivateAllOwned', enabled)
+        await handleFieldSave('task.cultivate_all_owned', enabled)
       } finally {
         cultivateManaging.value = false
       }
@@ -140,8 +144,8 @@ export function useCultivationState(options: {
       try {
         await refreshCultivateRemote(scriptId.value)
         await Promise.all([loadCultivateOperators(), reloadDepot()])
-        if (formData.Task.CultivateTargets) {
-          await loadCultivatePreview(String(formData.Task.CultivateTargets))
+        if (formData.task.cultivate_targets) {
+          await loadCultivatePreview(String(formData.task.cultivate_targets))
         }
         return 'success'
       } finally {

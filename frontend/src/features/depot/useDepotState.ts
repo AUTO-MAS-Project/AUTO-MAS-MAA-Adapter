@@ -13,7 +13,15 @@ export function useDepotState(options: {
   handleFieldSave: (key: string, value: any) => Promise<void>
   withEditors?: boolean
 }) {
-  const { panel, disabled, scriptId, userId, formData, handleFieldSave, withEditors = true } = options
+  const {
+    panel,
+    disabled,
+    scriptId,
+    userId,
+    formData,
+    handleFieldSave,
+    withEditors = true,
+  } = options
 
   const depotItemOptions = ref<SelectOption[]>([])
   const depotItemOptionsLoading = ref(false)
@@ -29,14 +37,17 @@ export function useDepotState(options: {
     depotItemOptionsError.value = ''
     try {
       const [itemsRes, invRes] = await Promise.all([
-        panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/maa/depot/items', { scriptId: scriptId.value }),
+        panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/maa/depot/items', {
+          scriptId: scriptId.value,
+        }),
         userId.value
-          ? panelRequest<{ data: Array<{ value: string; label: string }>; recognizedAt?: string | null }>(
-            panel,
-              'POST',
-              '/maa/depot/inventory',
-              { script: { scriptId: scriptId.value }, userId: userId.value }
-            )
+          ? panelRequest<{
+              data: Array<{ value: string; label: string }>
+              recognizedAt?: string | null
+            }>(panel, 'POST', '/maa/depot/inventory', {
+              script: { scriptId: scriptId.value },
+              userId: userId.value,
+            })
           : Promise.resolve({ data: [], recognizedAt: '' }),
       ])
       depotItemOptions.value = itemsRes.data ?? []
@@ -82,8 +93,8 @@ export function useDepotState(options: {
 
   const depotPlanEditor = withEditors
     ? useDepotMaintainPlanEditor({
-        getSavedPlans: () => String(formData.Task.DepotMaintainPlans ?? '[]'),
-        savePlans: value => void handleFieldSave('Task.DepotMaintainPlans', value),
+        getSavedPlans: () => String(formData.task.depot_maintain_plans ?? '[]'),
+        savePlans: value => void handleFieldSave('task.depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
         getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
         isLoading: () => disabled.value,
@@ -92,8 +103,8 @@ export function useDepotState(options: {
     : undefined
   const eventDepotPlanEditor = withEditors
     ? useDepotMaintainPlanEditor({
-        getSavedPlans: () => String(formData.Task.EventDepotMaintainPlans ?? '[]'),
-        savePlans: value => void handleFieldSave('Task.EventDepotMaintainPlans', value),
+        getSavedPlans: () => String(formData.task.event_depot_maintain_plans ?? '[]'),
+        savePlans: value => void handleFieldSave('task.event_depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
         getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
         isLoading: () => disabled.value,

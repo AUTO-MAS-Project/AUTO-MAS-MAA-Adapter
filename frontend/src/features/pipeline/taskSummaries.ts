@@ -10,13 +10,13 @@ export const ANNIHILATION_STAGE_OPTIONS = [
 ]
 
 export const ANNIHILATION_WEEKDAY_OPTIONS = [
-  { label: '周一', value: 'Monday' },
-  { label: '周二', value: 'Tuesday' },
-  { label: '周三', value: 'Wednesday' },
-  { label: '周四', value: 'Thursday' },
-  { label: '周五', value: 'Friday' },
-  { label: '周六', value: 'Saturday' },
-  { label: '周日', value: 'Sunday' },
+  { label: '周一', value: 'monday' },
+  { label: '周二', value: 'tuesday' },
+  { label: '周三', value: 'wednesday' },
+  { label: '周四', value: 'thursday' },
+  { label: '周五', value: 'friday' },
+  { label: '周六', value: 'saturday' },
+  { label: '周日', value: 'sunday' },
 ]
 
 const weekdayLabel = (value: string) =>

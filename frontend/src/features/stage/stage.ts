@@ -4,15 +4,15 @@ import { panelRequest } from '../../shared/panelRequest'
 import type { SelectOption as Option } from '../../shared/types'
 
 export const weekdays = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
 ]
-export const stageCodes = ['Stage', 'Stage_1', 'Stage_2', 'Stage_3']
+export const stageCodes = ['stage', 'stage_1', 'stage_2', 'stage_3']
 
 // shortcut: 沿用当前区服资源上限，等 MAA 提供倍率查询接口后读取上游数据。
 export const maxSeriesForServer = (server: string) =>

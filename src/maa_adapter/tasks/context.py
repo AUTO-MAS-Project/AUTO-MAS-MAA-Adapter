@@ -93,9 +93,9 @@ class MaaWorkerContext(ModeWorker):
     async def run_user_scripts_before(self, config: MaaUserConfig):
         """标记账号脚本阶段已进入，并在配置启用时执行账号任务前脚本。"""
         self._user_scripts_started = True
-        if config.Info.IfScriptBeforeTask:
+        if config.info.if_script_before_task:
             await execute_script_task(
-                config.Info.ScriptBeforeTask, "MAA 账号任务前脚本"
+                config.info.script_before_task, "MAA 账号任务前脚本"
             )
 
     async def run_user_scripts_after(self, config: MaaUserConfig):
@@ -103,5 +103,7 @@ class MaaWorkerContext(ModeWorker):
         if not self._user_scripts_started:
             return
         self._user_scripts_started = False
-        if config.Info.IfScriptAfterTask:
-            await execute_script_task(config.Info.ScriptAfterTask, "MAA 账号任务后脚本")
+        if config.info.if_script_after_task:
+            await execute_script_task(
+                config.info.script_after_task, "MAA 账号任务后脚本"
+            )

@@ -52,7 +52,7 @@ export interface CultivateOperatorCatalogEntry {
   modules: CultivateGoalOption[]
 }
 
-/** 把 Task.CultivateTargets JSON 解析为编辑行；坏条目跳过，非法 JSON 返回空 */
+/** 把 task.cultivate_targets JSON 解析为编辑行；坏条目跳过，非法 JSON 返回空 */
 export const parseCultivateTargets = (
   plansJson: string | undefined | null
 ): CultivateTargetRow[] => {
@@ -88,7 +88,7 @@ export const parseCultivateTargets = (
   }
 }
 
-/** 序列化回 Task.CultivateTargets JSON（state 由后端注入时按缺口/达成刷新） */
+/** 序列化回 task.cultivate_targets JSON（state 由后端注入时按缺口/达成刷新） */
 export const serializeCultivateTargets = (rows: CultivateTargetRow[]): string =>
   JSON.stringify(rows.map(row => ({ operator_id: row.operatorId, goals: row.rawGoals })))
 
@@ -254,6 +254,12 @@ export const normalizeCultivateCatalog = (
       maxElite: option.maxElite ?? 2,
       maxSkillLevel: option.maxSkillLevel ?? 0,
       dataMissing: option.dataMissing ?? false,
-      skills: (option.skills ?? []).map(item => ({ ...item, maxLevel: item.maxLevel ?? 0 })),
-      modules: (option.modules ?? []).map(item => ({ ...item, maxLevel: item.maxLevel ?? 0 })),
+      skills: (option.skills ?? []).map(item => ({
+        ...item,
+        maxLevel: item.maxLevel ?? 0,
+      })),
+      modules: (option.modules ?? []).map(item => ({
+        ...item,
+        maxLevel: item.maxLevel ?? 0,
+      })),
     }))

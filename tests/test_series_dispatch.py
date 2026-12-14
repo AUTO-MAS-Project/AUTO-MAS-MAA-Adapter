@@ -9,24 +9,24 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from app.core import Config
+
 from maa_adapter import stages as stage_service
 from maa_adapter.constants import MAA_TASKS
 from maa_adapter.tasks.auto_proxy import AutoProxyTask
 
-from app.core import Config
-
 
 def _fake_plan(series: str, name: str = "共享计划"):
     fields = {
-        "MedicineNumb": 0,
-        "SeriesNumb": series,
-        "Stage": "-",
-        "Stage_1": "-",
-        "Stage_2": "-",
-        "Stage_3": "-",
+        "medicine_numb": 0,
+        "series_numb": series,
+        "stage": "-",
+        "stage_1": "-",
+        "stage_2": "-",
+        "stage_3": "-",
     }
     plan = SimpleNamespace()
-    plan.Info = SimpleNamespace(Name=name)
+    plan.info = SimpleNamespace(name=name)
     plan.get_current_info = lambda key, server=None: fields[key]
     return plan
 
@@ -58,18 +58,18 @@ def _make_stub(series: str, server: str):
     stub.cur_user_item = SimpleNamespace(name="日服账号")
     stub.task_info = SimpleNamespace(task_id="task")
     stub.cur_user_config = SimpleNamespace(
-        Stage=SimpleNamespace(StageMode="plan-uid"),
-        Info=SimpleNamespace(Server=server),
-        Task=SimpleNamespace(
-            IfDepotMaintain=False,
-            IfEventDepotMaintain=False,
-            InfrastMode="Normal",
-            CultivateMedicineNumb=0,
-            CultivateStoneNumb=0,
-            CultivateSklandAccount="",
-            CultivateSklandUid="",
-            CultivateSkipDuringActivity=False,
-            CultivateSkipDuringResourceCollection=False,
+        stage=SimpleNamespace(stage_mode="plan-uid"),
+        info=SimpleNamespace(server=server),
+        task=SimpleNamespace(
+            if_depot_maintain=False,
+            if_event_depot_maintain=False,
+            infrast_mode="Normal",
+            cultivate_medicine_numb=0,
+            cultivate_stone_numb=0,
+            cultivate_skland_account="",
+            cultivate_skland_uid="",
+            cultivate_skip_during_activity=False,
+            cultivate_skip_during_resource_collection=False,
         ),
     )
     stub._prepare_cultivate_injection = AsyncMock(return_value=(None, False, None))

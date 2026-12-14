@@ -3,15 +3,16 @@
 import asyncio
 import json
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+
 from maa_adapter.updates import fluxdown as github
 from maa_adapter.updates.software import service as software
 
-NOW = datetime(2026, 11, 1, 4, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 1, 4, tzinfo=UTC)
 
 
 class FixedDatetime(datetime):
@@ -69,11 +70,11 @@ def software_install(tmp_path, monkeypatch, isolated_app_paths):
         request=request,
         downloader=downloader,
         config=SimpleNamespace(
-            Update=SimpleNamespace(
-                TakeoverEnabled=True,
-                Channel="beta",
-                MirrorChyanCDK="test-cdk",
-                PackageMode="full",
+            updates=SimpleNamespace(
+                takeover_enabled=True,
+                channel="beta",
+                mirror_chyan_cdk="test-cdk",
+                package_mode="full",
             )
         ),
     )
@@ -177,7 +178,7 @@ async def test_mirror_prefetch_selects_the_package_used_by_update(
     from tests.config_support import activate_config
 
     install = software_install
-    install.config.Update.PackageMode = package_mode
+    install.config.updates.package_mode = package_mode
     addresses = []
     transfers = []
 
@@ -268,14 +269,14 @@ async def test_resource_prefetch_reuses_verified_baseline_and_changed_address(
     tmp_path, monkeypatch, isolated_app_paths
 ):
     """安装比共享基线旧时仍选同一增量包，多次取址只传输一次，安装后保留未变更资源。"""
-    from maa_adapter.updates.resources import service as resources
-
     from app.core import Config
     from app.core import downloads as host_downloads
     from app.core.background_tasks import BackgroundTaskRegistry
     from app.models.config import GlobalConfig
     from app.services.common.update.prefetch import prefetch_paths
     from tests.config_support import activate_config
+
+    from maa_adapter.updates.resources import service as resources
 
     work = tmp_path / "resource-cache"
     for field, relative in {
@@ -297,8 +298,8 @@ async def test_resource_prefetch_reuses_verified_baseline_and_changed_address(
         directory.mkdir(parents=True)
         (directory / "version.json").write_text(json.dumps({"last_updated": version}))
         (directory / "unchanged.txt").write_text("keep")
-    baseline = datetime(2026, 11, 2, tzinfo=timezone.utc)
-    target = datetime(2026, 11, 3, tzinfo=timezone.utc)
+    baseline = datetime(2026, 11, 2, tzinfo=UTC)
+    target = datetime(2026, 11, 3, tzinfo=UTC)
     resources._utils_io.write_file(
         resources._MANIFEST_FILE,
         {

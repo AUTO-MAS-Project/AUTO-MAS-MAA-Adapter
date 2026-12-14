@@ -193,7 +193,7 @@ class MaaGuiSession(MaaWorkerContext):
         self.maa_process_manager = ProcessManager()
         self.wait_event = asyncio.Event()
 
-        maa_root_path = self.script_config.Info.Path
+        maa_root_path = self.script_config.info.path
         if maa_root_path is None:
             raise ValueError("Path未配置，请检查路径设置")
         self.maa_root_path = maa_root_path
@@ -249,7 +249,8 @@ class MaaGuiSession(MaaWorkerContext):
 
         user_id = self.config_user_id
         return (
-            user_id == "Default" or self.accounts[uuid.UUID(user_id)].Info.IfQuickConfig
+            user_id == "Default"
+            or self.accounts[uuid.UUID(user_id)].info.if_quick_config
         )
 
     async def set_maa(self):
@@ -259,11 +260,6 @@ class MaaGuiSession(MaaWorkerContext):
 
         await self.maa_process_manager.close()
         await process.kill_process(self.maa_exe_path)
-
-        # 查看会话的托管级入口：原生目录即所选备份，跳过下发与注入
-        if self.view_only and self.config_user_id == "Default":
-            logger.info("MAA 查看会话跳过配置下发: 原生目录即所选备份")
-            return
 
         # 原生来源会话：安装目录原生配置即现场，MAS 零写入（含归档）；MAA GUI
         # 内的编辑由本体落盘并保留

@@ -4,19 +4,19 @@ import asyncio
 from datetime import datetime, timedelta
 
 import pytest
-from maa_adapter.tasks import auto_proxy, manager, session
-from maa_runtime import dispatch
-from maa_runtime import runtime as runtime
-
 from app.models.config import QueueConfig, QueueItem
 from app.models.task import TaskMode
 from app.utils import constants, io
+from maa_runtime import dispatch
+from maa_runtime import runtime as runtime
+
+from maa_adapter.tasks import auto_proxy, manager, session
 
 
 @pytest.mark.asyncio
 async def test_retry_waits_for_fresh_logs(runtime, monkeypatch):
     """上一轮监控停止前的晚到日志不得让尚无输出的重试被判失败。"""
-    runtime.script.Run.RunTimesLimit = 2
+    runtime.script.run.run_times_limit = 2
     await runtime.script.commit()
     retry_started = asyncio.Event()
     monitors = []
@@ -112,14 +112,14 @@ async def test_native_config_save_survives_task_stop(runtime, monkeypatch, confi
 async def test_daily_quota_is_checked_under_user_lock(runtime, monkeypatch, case):
     """队列遵守当日上限，跨游戏日重置并正常扣天；手动运行和无限次数配置允许继续代理。"""
     current = datetime.now(tz=constants.UTC4)
-    runtime.script.Run.ProxyTimesLimit = 0 if case == "unlimited" else 1
-    runtime.script.Run.RunTimesLimit = 1
+    runtime.script.run.proxy_times_limit = 0 if case == "unlimited" else 1
+    runtime.script.run.run_times_limit = 1
     await runtime.script.commit()
-    runtime.user.Data.LastProxyDate = (
+    runtime.user.data.last_proxy_date = (
         current - timedelta(days=1) if case == "new_day" else current
     )
-    runtime.user.Data.ProxyTimes = 1
-    runtime.user.Info.RemainedDay = 10
+    runtime.user.data.proxy_times = 1
+    runtime.user.info.remained_day = 10
     await runtime.user.commit()
 
     def game_now(server):
@@ -145,7 +145,6 @@ async def test_daily_quota_is_checked_under_user_lock(runtime, monkeypatch, case
 
         async def stop(self):
             """完成受控日志源的关闭，保持代理收尾协议。"""
-            pass
 
     monkeypatch.setattr(auto_proxy, "ProcessManager", Process)
     monkeypatch.setattr(auto_proxy, "LogMonitor", Monitor)
@@ -168,9 +167,11 @@ async def test_daily_quota_is_checked_under_user_lock(runtime, monkeypatch, case
     assert execution.task_info.info.status == "success", user.result
     assert user.status == ("跳过" if case == "limited" else "完成")
     assert bool(runtime.opened) is (case != "limited")
-    assert runtime.user.Data.LastProxyDate.date() == current.date()
-    assert runtime.user.Data.ProxyTimes == (2 if case in {"manual", "unlimited"} else 1)
-    assert runtime.user.Info.RemainedDay == (9 if case == "new_day" else 10)
+    assert runtime.user.data.last_proxy_date.date() == current.date()
+    assert runtime.user.data.proxy_times == (
+        2 if case in {"manual", "unlimited"} else 1
+    )
+    assert runtime.user.info.remained_day == (9 if case == "new_day" else 10)
     assert not runtime.script.is_locked and not runtime.user.is_locked
 
 
@@ -180,9 +181,9 @@ async def test_inactive_shared_account_does_not_require_default_configuration(
     runtime, inactive, monkeypatch
 ):
     """原生账号仍可运行时，运行树里保留的禁用或到期共享账号不应触发全局配置拦截。"""
-    from maa_adapter.config.user import MaaUserConfig
-
     from app.core import Notify
+
+    from maa_adapter.config.user import MaaUserConfig
 
     class Monitor:
         def __init__(self, interval, fmt, callback, **kwargs):
@@ -195,23 +196,22 @@ async def test_inactive_shared_account_does_not_require_default_configuration(
 
         async def stop(self):
             """结束受控日志源。"""
-            pass
 
     monkeypatch.setattr(auto_proxy, "LogMonitor", Monitor)
 
     uid = runtime.script.users.add(
         MaaUserConfig,
         payload={
-            "Info": {
-                "Name": "inactive shared",
-                "Base": "shared",
-                "Status": inactive != "disabled",
-                "RemainedDay": 0 if inactive == "expired" else -1,
+            "info": {
+                "name": "inactive shared",
+                "mode": "shared",
+                "enabled": inactive != "disabled",
+                "remained_day": 0 if inactive == "expired" else -1,
             }
         },
     )
     await runtime.script.users.commit()
-    runtime.script.Run.RunTimesLimit = 1
+    runtime.script.run.run_times_limit = 1
     await runtime.script.commit()
     task_id = await runtime.manager.start(
         TaskMode.AUTO_PROXY,

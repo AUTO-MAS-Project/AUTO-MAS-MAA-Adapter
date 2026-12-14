@@ -1,6 +1,6 @@
 """MAA 专项完整插件声明；模拟器复用宿主，游戏管理仍由宿主负责。"""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from auto_mas_core import (
     Config,
@@ -72,7 +72,7 @@ class Plugin(ScriptAdapterPlugin):
             read_cache=self.config.stage_cache.snapshot,
             write_cache=self.config.store_stage_cache,
             fetch=fetch_stage,
-            now=lambda: datetime.now(timezone.utc),
+            now=lambda: datetime.now(UTC),
             background_tasks=self.background_tasks,
         )
         MaaUserConfig.activity_stage_reader = self.stage_service.cached_activity_stages

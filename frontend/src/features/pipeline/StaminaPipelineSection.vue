@@ -5,10 +5,10 @@
       :name="t('core.eventDepotPreview.name')"
       :step="1"
       :summary="eventDepotSummary"
-      :checked="formData.Task.IfEventDepotMaintain"
+      :checked="formData.task.if_event_depot_maintain"
       :disabled="loading"
       :hint="eventDepotHint"
-      @change="emitSave('Task.IfEventDepotMaintain', $event)"
+      @change="emitSave('task.if_event_depot_maintain', $event)"
     >
       <EventDepotPlanEditor
         :editor="eventDepotPlanEditor"
@@ -31,14 +31,14 @@
           />
         </template>
         <a-input-number
-          :value="formData.Task[field.key]"
+          :value="formData.task[field.key]"
           :min="0"
           :max="9999"
           :precision="0"
           allow-clear
           :placeholder="t('core.maaStaminaPipeline.quotaCountPlaceholder')"
           :disabled="loading"
-          @change="emitSave('Task.' + field.key, $event)"
+          @change="emitSave('task.' + field.key, $event)"
         />
       </a-form-item>
     </PipelineRow>
@@ -48,11 +48,11 @@
       :name="t('plugins.maa_adapter.edit.maaCultivate')"
       :step="2"
       :summary="cultivateSummary"
-      :checked="formData.Task.IfCultivate"
+      :checked="formData.task.if_cultivate"
       :disabled="loading"
       :has-detail="false"
       :hint="t('core.maaStaminaPipeline.executionHint')"
-      @change="emitSave('Task.IfCultivate', $event)"
+      @change="emitSave('task.if_cultivate', $event)"
     >
       <template #actions>
         <a-button :disabled="loading || !panel.target.userId" @click="openCultivation">
@@ -64,11 +64,11 @@
       :name="t('plugins.maa_adapter.edit.maaDepot')"
       :step="3"
       :summary="depotSummary"
-      :checked="formData.Task.IfDepotMaintain"
+      :checked="formData.task.if_depot_maintain"
       :disabled="loading"
       :has-detail="false"
       :hint="t('core.maaStaminaPipeline.inventoryHint')"
-      @change="emitSave('Task.IfDepotMaintain', $event)"
+      @change="emitSave('task.if_depot_maintain', $event)"
     >
       <template #actions>
         <a-button :disabled="loading" aria-haspopup="dialog" @click="depotSettingsOpen = true">
@@ -108,14 +108,14 @@
           />
         </template>
         <a-input-number
-          :value="formData.Task[field.key]"
+          :value="formData.task[field.key]"
           :min="0"
           :max="9999"
           :precision="0"
           allow-clear
           :placeholder="t('core.maaStaminaPipeline.quotaCountPlaceholder')"
           :disabled="loading"
-          @change="emitSave('Task.' + field.key, $event)"
+          @change="emitSave('task.' + field.key, $event)"
         />
       </a-form-item>
       <template #footer>
@@ -131,9 +131,9 @@
       :step="4"
       :hint="t('core.maaStaminaPipeline.sanityHint')"
       :summary="fightSummary"
-      :checked="formData.Task.IfFight"
+      :checked="formData.task.if_fight"
       :disabled="loading"
-      @change="emitSave('Task.IfFight', $event)"
+      @change="emitSave('task.if_fight', $event)"
     >
       <slot name="fight-detail" />
     </PipelineRow>
@@ -164,14 +164,17 @@ type QuotaField = { key: string; labelKey: string }
 /* 理智药与源石在 MAA 侧同构，两组各两行；新增额度字段只需在这里加一行 */
 const eventDepotQuotas: QuotaField[] = [
   {
-    key: 'EventDepotMaintainMedicineNumb',
+    key: 'event_depot_maintain_medicine_numb',
     labelKey: 'core.maaStaminaPipeline.eventDepotMedicineCount',
   },
-  { key: 'EventDepotMaintainStoneNumb', labelKey: 'core.maaStaminaPipeline.eventDepotStoneCount' },
+  {
+    key: 'event_depot_maintain_stone_numb',
+    labelKey: 'core.maaStaminaPipeline.eventDepotStoneCount',
+  },
 ]
 const depotQuotas: QuotaField[] = [
-  { key: 'DepotMaintainMedicineNumb', labelKey: 'core.maaStaminaPipeline.depotMedicineCount' },
-  { key: 'DepotMaintainStoneNumb', labelKey: 'core.maaStaminaPipeline.depotStoneCount' },
+  { key: 'depot_maintain_medicine_numb', labelKey: 'core.maaStaminaPipeline.depotMedicineCount' },
+  { key: 'depot_maintain_stone_numb', labelKey: 'core.maaStaminaPipeline.depotStoneCount' },
 ]
 
 const formData = defineModel<any>('formData', { required: true })
@@ -209,18 +212,18 @@ const eventDepotHint = computed(() =>
 const cultivateSummary = computed(() =>
   summarizeCultivate(
     {
-      enabled: formData.value.Task.IfCultivate,
-      targetsJson: formData.value.Task.CultivateTargets,
-      autoRaise: formData.value.Task.CultivateAutoRaise ?? false,
+      enabled: formData.value.task.if_cultivate,
+      targetsJson: formData.value.task.cultivate_targets,
+      autoRaise: formData.value.task.cultivate_auto_raise ?? false,
     },
     t
   )
 )
 const depotSummary = computed(() =>
-  summarizeDepot(formData.value.Task.IfDepotMaintain, formData.value.Task.DepotMaintainPlans, t)
+  summarizeDepot(formData.value.task.if_depot_maintain, formData.value.task.depot_maintain_plans, t)
 )
 const eventDepotSummary = computed(() => {
-  if (!formData.value.Task.IfEventDepotMaintain) return ''
+  if (!formData.value.task.if_event_depot_maintain) return ''
   if (props.activityStageLoading) return t('core.eventDepotPreview.loading')
   if (props.activityStageError) return t('core.eventDepotPreview.dataUnavailable')
   const material = getEventDepotStages(props.activityStages)

@@ -5,7 +5,13 @@ import { SectionCard } from '@auto-mas/ui'
 import FieldInput from '../features/stage/FieldInput.vue'
 import StageFields from '../features/stage/StageFields.vue'
 import { usePanel, type PluginPanelChange, type PluginPanelContext } from '@auto-mas/host'
-import { labelWeekday, maxSeriesForServer, stageCodes, useStageOptions, weekdays } from '../features/stage/stage'
+import {
+  labelWeekday,
+  maxSeriesForServer,
+  stageCodes,
+  useStageOptions,
+  weekdays,
+} from '../features/stage/stage'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
@@ -54,7 +60,10 @@ async function savePlan() {
   error.value = ''
   saving.value = true
   try {
-    const result = await panel.saveConfig(edits.map(([, change]) => change), 'commit')
+    const result = await panel.saveConfig(
+      edits.map(([, change]) => change),
+      'commit'
+    )
     if (!result.ok) throw new Error(result.message || '保存失败')
     for (const [key, change] of edits) {
       if (changes.get(key) === change) changes.delete(key)
@@ -66,16 +75,19 @@ async function savePlan() {
   }
 }
 
-const info = computed(() => config.value.Info ?? {})
+const info = computed(() => config.value.info ?? {})
 const groups = computed(() => {
-  if (info.value.Mode === 'Weekly') return weekdays
-  if (info.value.Mode === 'Rotate') {
-    return Array.from({ length: Number(info.value.RotateDays || 1) }, (_, index) => `Day${index + 1}`)
+  if (info.value.mode === 'Weekly') return weekdays
+  if (info.value.mode === 'Rotate') {
+    return Array.from(
+      { length: Number(info.value.rotate_days || 1) },
+      (_, index) => `day${index + 1}`
+    )
   }
-  return ['ALL']
+  return ['all']
 })
 const modes = computed(() => ['ALL', 'Weekly', 'Rotate'].map(value => ({ value, label: t(value) })))
-const group = ref('ALL')
+const group = ref('all')
 const customStage = ref('')
 const replacementStage = ref('')
 
@@ -85,13 +97,14 @@ watchEffect(() => {
 
 const options = useStageOptions(
   panel,
-  () => (weekdays.includes(group.value) ? group.value : 'ALL'),
+  () =>
+    weekdays.includes(group.value) ? group.value[0].toUpperCase() + group.value.slice(1) : 'ALL',
   () => 'Official',
   report
 )
 
 const groupLabel = (value: string) => {
-  if (value === 'ALL') return t('ALL')
+  if (value === 'all') return t('ALL')
   if (weekdays.includes(value)) return labelWeekday(value, locale.value)
   return `${t('day')} ${value.slice(3)}`
 }
@@ -113,14 +126,7 @@ function renameStage() {
 
 <template>
   <a-form layout="vertical" class="maa-panel">
-    <a-alert
-      v-if="error"
-      type="error"
-      show-icon
-      closable
-      :message="error"
-      @close="error = ''"
-    />
+    <a-alert v-if="error" type="error" show-icon closable :message="error" @close="error = ''" />
 
     <div v-if="Object.keys(fieldErrors).length" class="maa-field-errors">
       <a-alert
@@ -152,19 +158,19 @@ function renameStage() {
             <FieldInput
               :label="t('mode')"
               :options="modes"
-              :value="info.Mode ?? 'ALL'"
+              :value="info.mode ?? 'ALL'"
               :readonly="disabled"
-              @change="editFields([{ group: 'Info', field: 'Mode', value: $event }])"
+              @change="editFields([{ group: 'info', field: 'mode', value: $event }])"
             />
           </a-col>
-          <a-col v-if="info.Mode === 'Rotate'" :xs="24" :md="12">
+          <a-col v-if="info.mode === 'Rotate'" :xs="24" :md="12">
             <FieldInput
               :label="t('cycle')"
-              :value="info.RotateDays ?? 1"
+              :value="info.rotate_days ?? 1"
               :min="1"
               :max="31"
               :readonly="disabled"
-              @change="editFields([{ group: 'Info', field: 'RotateDays', value: $event }])"
+              @change="editFields([{ group: 'info', field: 'rotate_days', value: $event }])"
             />
           </a-col>
         </a-row>
