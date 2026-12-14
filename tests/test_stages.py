@@ -5,10 +5,6 @@ import json
 
 import httpx
 import pytest
-from fastapi import FastAPI
-from maa_adapter.config.plugin import MaaPluginConfig
-from maa_adapter.plugin import Plugin as MaaPlugin
-
 from app.config import config_manager
 from app.config.fields.hints import Select
 from app.core import Plugin
@@ -16,6 +12,12 @@ from app.core.background_tasks import BackgroundTaskRegistry
 from app.plugin.calls import CallGate
 from app.plugin.http import HttpRegistry
 from app.plugin.services import ServiceRegistry
+from fastapi import FastAPI
+
+from maa_adapter.config.plan import MaaPlanConfig
+from maa_adapter.config.plugin import MaaPluginConfig
+from maa_adapter.config.user import MaaUserConfig
+from maa_adapter.plugin import Plugin as MaaPlugin
 
 
 @pytest.mark.asyncio
@@ -103,28 +105,28 @@ def test_account_and_all_plan_stage_fields_declare_plugin_endpoint():
     groups.extend(
         field.annotation
         for name, field in MaaPlanConfig.model_fields.items()
-        if name == "ALL"
-        or name.startswith("Day")
+        if name == "all"
+        or name.startswith("day")
         or name
         in {
-            "Monday",
-            "Tuesday",
-            "Wednesday",
-            "Thursday",
-            "Friday",
-            "Saturday",
-            "Sunday",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
         }
     )
     for group in groups:
-        for name in ("Stage", "Stage_1", "Stage_2", "Stage_3"):
+        for name in ("stage", "stage_1", "stage_2", "stage_3"):
             marker = next(
                 item
                 for item in group.model_fields[name].metadata
                 if isinstance(item, Select)
             )
             assert marker.endpoint == "/api/plugin/maa_adapter/stages/options"
-        assert group.model_validate({"Stage": "CUSTOM-42"}).Stage == "CUSTOM-42"
+        assert group.model_validate({"stage": "CUSTOM-42"}).stage == "CUSTOM-42"
 
 
 def test_series_numb_keeps_numeric_text_and_sentinels():
@@ -132,18 +134,18 @@ def test_series_numb_keeps_numeric_text_and_sentinels():
 
     for value in ("0", "1", "6", "7", "10", "-1"):
         assert (
-            MaaUserConfig.StageFields.model_validate({"SeriesNumb": value}).SeriesNumb
+            MaaUserConfig.StageFields.model_validate({"series_numb": value}).series_numb
             == value
         )
         assert (
-            MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": value}).SeriesNumb
+            MaaPlanConfig.ALLFields.model_validate({"series_numb": value}).series_numb
             == value
         )
     for invalid in ("11", "-2", "6.5", "", "07"):
         with pytest.raises(ValueError):
-            MaaUserConfig.StageFields.model_validate({"SeriesNumb": invalid})
+            MaaUserConfig.StageFields.model_validate({"series_numb": invalid})
         with pytest.raises(ValueError):
-            MaaPlanConfig.ALLFields.model_validate({"SeriesNumb": invalid})
+            MaaPlanConfig.ALLFields.model_validate({"series_numb": invalid})
 
 
 def test_max_series_matches_server_capability():
@@ -168,5 +170,5 @@ async def test_account_server_and_series_can_be_updated_together():
     )
     async with config_manager.transaction():
         await user.update(patch)
-    assert user.Info.Server == "YoStarJP"
-    assert user.Stage.SeriesNumb == "6"
+    assert user.info.server == "YoStarJP"
+    assert user.stage.series_numb == "6"

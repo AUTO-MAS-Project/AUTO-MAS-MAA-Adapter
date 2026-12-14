@@ -1,13 +1,6 @@
 <template>
   <a-form :model="formData" layout="vertical" class="maa-user-page config-form">
-    <BasicInfoBlock :panel="accountPanel" :extra-fields="accountFields" />
-
-    <ConfigSourceBlock
-      :panel="panel"
-      :show-import="false"
-      :base-binding="{ group: 'Info', field: 'Base' }"
-      :quick-config-binding="{ group: 'Info', field: 'IfQuickConfig' }"
-    />
+    <DeclarativeGroup :panel="accountPanel" :groups="['info']" />
 
     <SectionCard variant="plain" :title="t('core.edit.taskConfiguration')">
       <template v-if="panel.hasBackupTargets?.value" #actions>
@@ -18,7 +11,7 @@
       </template>
 
       <TaskPipelineSection
-        v-if="formData.Info.IfQuickConfig"
+        v-if="formData.info.if_quick_config"
         v-model:form-data="formData"
         :loading="loading"
         :stage-options="stageOptions"
@@ -68,16 +61,16 @@
             :stage1-tooltip="planTooltip"
             :stage2-tooltip="planTooltip"
             :stage3-tooltip="planTooltip"
-            @update-medicine-numb="handleStageUpdate('MedicineNumb', $event)"
-            @update-series-numb="handleStageUpdate('SeriesNumb', $event)"
-            @update-stage="handleStageUpdate('Stage', $event)"
-            @update-stage1="handleStageUpdate('Stage_1', $event)"
-            @update-stage2="handleStageUpdate('Stage_2', $event)"
-            @update-stage3="handleStageUpdate('Stage_3', $event)"
-            @handle-add-custom-stage="handleAddCustomStage('Stage', $event)"
-            @handle-add-custom-stage1="handleAddCustomStage('Stage_1', $event)"
-            @handle-add-custom-stage2="handleAddCustomStage('Stage_2', $event)"
-            @handle-add-custom-stage3="handleAddCustomStage('Stage_3', $event)"
+            @update-medicine-numb="handleStageUpdate('medicine_numb', $event)"
+            @update-series-numb="handleStageUpdate('series_numb', $event)"
+            @update-stage="handleStageUpdate('stage', $event)"
+            @update-stage1="handleStageUpdate('stage_1', $event)"
+            @update-stage2="handleStageUpdate('stage_2', $event)"
+            @update-stage3="handleStageUpdate('stage_3', $event)"
+            @handle-add-custom-stage="handleAddCustomStage('stage', $event)"
+            @handle-add-custom-stage1="handleAddCustomStage('stage_1', $event)"
+            @handle-add-custom-stage2="handleAddCustomStage('stage_2', $event)"
+            @handle-add-custom-stage3="handleAddCustomStage('stage_3', $event)"
             @save="handleFieldSave"
           />
         </template>
@@ -94,12 +87,7 @@
 import { computed, ref } from 'vue'
 import { HistoryOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
-import {
-  BasicInfoBlock,
-  ConfigSourceBlock,
-  NotifyBlock,
-  ScriptHooksBlock,
-} from '@auto-mas/blocks'
+import { DeclarativeGroup, NotifyBlock, ScriptHooksBlock } from '@auto-mas/blocks'
 import { usePanel, type PluginPanelContext } from '@auto-mas/host'
 import { useI18n } from '../shared/i18n'
 import { providePanelContext } from '../shared/panelContext'
@@ -116,27 +104,6 @@ const props = defineProps<{ panel: PluginPanelContext }>()
 const panel = usePanel(props.panel)
 providePanelContext(panel)
 const { t } = useI18n()
-
-const accountFields = computed(() => [
-  {
-    field: 'Id',
-    hint: t('core.edit.usedSwitchAccountsCn'),
-    placeholder: t('core.edit.enterAccountId'),
-    grid: { xs: 12, md: 12 },
-  },
-  {
-    field: 'Password',
-    hint: t('core.edit.userSPasswordStored'),
-    placeholder: t('core.edit.passwordStoredOnlySo'),
-    grid: { xs: 12, md: 12, startRow: true },
-  },
-  {
-    field: 'Server',
-    hint: t('core.edit.pickGameServerThis'),
-    placeholder: t('core.edit.pickServer'),
-    grid: { xs: 12, md: 12, startRow: true },
-  },
-])
 
 const { scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(panel)
 const {
@@ -182,23 +149,33 @@ const {
   eventDepotPlanEditor,
 } = useDepotState({ panel, disabled: loading, scriptId, userId, formData, handleFieldSave })
 
+const scriptHooks = new Set([
+  'if_script_before_task',
+  'script_before_task',
+  'if_script_after_task',
+  'script_after_task',
+])
 const changingServer = ref(false)
 const accountPanel: PluginPanelContext = {
   ...panel,
   busy: computed(() => panel.busy.value || changingServer.value),
-  // 区服下拉先更新本地选中项，弹窗期间恢复已保存的区服。
-  values: computed(() =>
-    changingServer.value
-      ? { ...panel.values.value, Info: { ...panel.values.value.Info } }
-      : panel.values.value
+  // 前后置脚本仍由任务配置下方的 ScriptHooksBlock 渲染。
+  groups: computed(() =>
+    panel.groups.value.map(group =>
+      group.name === 'info'
+        ? { ...group, hints: group.hints.filter(hint => !scriptHooks.has(hint.field ?? '')) }
+        : group
+    )
   ),
   async saveConfig(changes, phase) {
-    const serverChange = changes.find(({ group, field }) => group === 'Info' && field === 'Server')
+    const serverChange = changes.find(({ group, field }) => group === 'info' && field === 'server')
+    // 下拉框会依次发送草稿和提交，确认前不改写已选服务器。
+    if (serverChange && phase === 'draft') return { ok: true }
     if (
       !serverChange ||
       isPlanMode.value ||
-      !formData.Info.IfQuickConfig ||
-      formData.Info.Base === 'native'
+      !formData.info.if_quick_config ||
+      formData.info.mode === 'native'
     ) {
       return panel.saveConfig(changes, phase)
     }
@@ -207,7 +184,7 @@ const accountPanel: PluginPanelContext = {
     const current = Number(displaySeriesNumb.value)
     if (current <= max) return panel.saveConfig(changes, phase)
 
-    const server = panel.t(`Info.Server.options.${nextServer}`).split(/\s*[(（]/, 1)[0]
+    const server = panel.t(`info.server.options.${nextServer}`).split(/\s*[(（]/, 1)[0]
     changingServer.value = true
     try {
       const { confirmed } = await panel.confirm({
@@ -217,7 +194,7 @@ const accountPanel: PluginPanelContext = {
       })
       if (!confirmed) return { ok: false, code: 'cancelled', message: '' }
       return await panel.saveConfig(
-        [...changes, { group: 'Stage', field: 'SeriesNumb', value: String(max) }],
+        [...changes, { group: 'stage', field: 'series_numb', value: String(max) }],
         phase
       )
     } finally {
@@ -228,7 +205,7 @@ const accountPanel: PluginPanelContext = {
 
 const handleStageUpdate = (field: string, value: string | number) => {
   if (isPlanMode.value) return
-  void handleFieldSave(`Stage.${field}`, value)
+  void handleFieldSave(`stage.${field}`, value)
 }
 
 const handleAddCustomStage = (field: string, stageName: string) => {
@@ -236,7 +213,7 @@ const handleAddCustomStage = (field: string, stageName: string) => {
   if (!code) return
   appendCustomStage(code)
   if (!isPlanMode.value) {
-    void handleFieldSave(`Stage.${field}`, code)
+    void handleFieldSave(`stage.${field}`, code)
   }
 }
 </script>

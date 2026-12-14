@@ -55,7 +55,7 @@ async def test_official_package_selection_for_prefetch_and_download(
     )
     monkeypatch.setattr(fluxdown, "use_maa_github_update", lambda *args, **kwargs: True)
     config = SimpleNamespace(
-        Update=SimpleNamespace(PackageMode=package_mode, Channel="beta")
+        updates=SimpleNamespace(package_mode=package_mode, channel="beta")
     )
     root = tmp_path / "maa"
     config_dir = root / "config"

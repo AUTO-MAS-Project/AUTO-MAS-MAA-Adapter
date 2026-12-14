@@ -23,21 +23,21 @@ const series = computed(() =>
   <a-row :gutter="[16, 0]">
     <a-col :xs="24" :sm="12" :lg="8">
       <FieldInput
-        :label="t('MedicineNumb')"
-        :value="values.MedicineNumb"
+        :label="t('medicine_numb')"
+        :value="values.medicine_numb"
         :min="0"
         :max="9999"
         :readonly="readonly"
-        @change="$emit('change', 'MedicineNumb', $event)"
+        @change="$emit('change', 'medicine_numb', $event)"
       />
     </a-col>
     <a-col :xs="24" :sm="12" :lg="8">
       <FieldInput
-        :label="t('SeriesNumb')"
-        :value="values.SeriesNumb"
+        :label="t('series_numb')"
+        :value="values.series_numb"
         :options="series"
         :readonly="readonly"
-        @change="$emit('change', 'SeriesNumb', $event)"
+        @change="$emit('change', 'series_numb', $event)"
       />
     </a-col>
     <a-col v-for="field in stageCodes" :key="field" :xs="24" :sm="12" :lg="8">

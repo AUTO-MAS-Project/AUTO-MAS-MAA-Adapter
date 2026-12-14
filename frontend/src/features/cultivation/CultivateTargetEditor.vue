@@ -193,7 +193,7 @@ const editorLoading = computed(() => props.loading || importing.value)
 let lastEmitted: string | null = null
 
 watch(
-  () => props.formData?.Task?.CultivateTargets,
+  () => props.formData?.task?.cultivate_targets,
   json => {
     if (json === lastEmitted) return
     rows.value = parseCultivateTargets(json)
@@ -210,7 +210,7 @@ watch(rows, nextRows => {
 const persist = (next: CultivateTargetRow[]) => {
   rows.value = next
   lastEmitted = serializeCultivateTargets(next)
-  emit('save', 'Task.CultivateTargets', lastEmitted)
+  emit('save', 'task.cultivate_targets', lastEmitted)
 }
 
 // ── 干员卡片视图（目录 + 练度快照合成，纯展示） ──

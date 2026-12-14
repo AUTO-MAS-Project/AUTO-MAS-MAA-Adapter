@@ -4,9 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from maa_adapter.updates import fluxdown as update
-
 from app.services.common.update import transport as update_transport
+
+from maa_adapter.updates import fluxdown as update
 
 
 @pytest.fixture
@@ -56,11 +56,11 @@ async def test_prefetched_ota_is_rejected_after_switching_to_full(
     root = installation
     monkeypatch.chdir(root.parent)
     config = SimpleNamespace(
-        Update=SimpleNamespace(
-            TakeoverEnabled=True,
-            Channel="stable",
-            MirrorChyanCDK="",
-            PackageMode="incremental",
+        updates=SimpleNamespace(
+            takeover_enabled=True,
+            channel="stable",
+            mirror_chyan_cdk="",
+            package_mode="incremental",
         )
     )
     candidate = await update.prepare_maa_fluxdown_update(
@@ -68,7 +68,7 @@ async def test_prefetched_ota_is_rejected_after_switching_to_full(
     )
     assert candidate.package.name == "MAAComponent-OTA-v6.0.0_v6.1.0-win-x64.zip"
     try:
-        config.Update.PackageMode = "full"
+        config.updates.package_mode = "full"
         with pytest.raises(RuntimeError, match="预下载后更新方式已变化"):
             await update.prepare_maa_fluxdown_update(
                 root, config=config, config_dir=root / "config", prepared=candidate

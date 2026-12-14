@@ -27,10 +27,10 @@ async def user_editor_context(script_id: UUID, user_id: UUID) -> UserEditorConte
     except (KeyError, TypeError) as exc:
         raise HTTPException(status_code=404, detail="MAA 账号不存在") from exc
     return UserEditorContext(
-        server=user.Info.Server,
-        quickConfig=user.Info.IfQuickConfig,
+        server=user.info.server,
+        quickConfig=user.info.if_quick_config,
         plans=[
-            ComboBoxItem(label=plan.Info.Name, value=str(uid))
+            ComboBoxItem(label=plan.info.name, value=str(uid))
             for uid, plan in Config.PlanConfig.items()
             if isinstance(plan, MaaPlanConfig)
         ],
