@@ -7,6 +7,7 @@
     :loading="loading"
     :leaving-page="false"
     :editor-busy="loading"
+    :targets-busy="cultivateManaging"
     :operator-catalog="cultivateOperatorCatalog"
     :operator-options-loading="cultivateOperatorOptionsLoading"
     :operator-options-error="cultivateOperatorOptionsError"
@@ -51,6 +52,7 @@ const { depotItemOptions, loadDepotItemsAndInventory } = useDepotState({
   withEditors: false,
 })
 const {
+  cultivateManaging,
   cultivateOperatorCatalog,
   cultivateOperatorOptionsLoading,
   cultivateOperatorOptionsError,

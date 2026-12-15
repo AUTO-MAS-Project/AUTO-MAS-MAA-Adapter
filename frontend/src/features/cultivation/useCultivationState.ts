@@ -159,6 +159,7 @@ export function useCultivationState(options: {
   })
 
   return {
+    cultivateManaging,
     cultivateOperatorCatalog,
     cultivateOperatorOptionsLoading,
     cultivateOperatorOptionsError,

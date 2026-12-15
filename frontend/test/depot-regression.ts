@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { computed, createRenderer, defineComponent, h } from "vue";
+import { useDepotMaintainPlanEditor } from "../src/features/depot/useDepotMaintainPlanEditor";
 import { useDepotState } from "../src/features/depot/useDepotState";
 
 const renderer = createRenderer<any, any>({
@@ -72,3 +73,29 @@ async function check(itemFails: boolean, inventoryFails: boolean) {
 await check(false, true);
 await check(true, false);
 await check(false, false);
+
+// 旧活动关保存后会迁移为当期材料关。只有等待这次回读时才需要暂停表格输入。
+for (const legacy of [true, false]) {
+    let release!: () => void;
+    const reading = new Promise<void>(resolve => { release = resolve });
+    const editor = useDepotMaintainPlanEditor({
+        eventMode: true,
+        getSavedPlans: () => JSON.stringify([{
+            StageType: legacy ? "activity" : "material",
+            StageIndex: 1,
+            DropCount: 100,
+            LegacyActivityFirst: legacy,
+        }]),
+        savePlans: () => reading,
+        isLoading: () => false,
+        loadStageCandidates: async () => {},
+        getBestStage: () => undefined,
+    });
+    editor.plans.value[0]!.Skip = true;
+    const saved = editor.savePlans();
+    assert.equal(editor.migrating.value, legacy);
+    release();
+    await saved;
+    assert.equal(editor.migrating.value, false);
+    editor.dispose();
+}

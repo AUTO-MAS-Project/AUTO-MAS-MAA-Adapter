@@ -14,7 +14,7 @@ export type DepotMaintainPlanRow = DepotMaintainPlan & EventDepotMaintainPlan & 
 
 interface DepotMaintainPlanEditorOptions {
   getSavedPlans: () => string
-  savePlans: (value: string) => void
+  savePlans: (value: string) => Promise<void>
   loadStageCandidates: (itemId: string) => Promise<void>
   getBestStage: (itemId: string) => string | undefined
   isLoading: () => boolean
@@ -27,6 +27,7 @@ const DEBOUNCE_FLUSH_MS = 500
 export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptions) {
   const plans = ref<DepotMaintainPlanRow[]>([])
   const selectedRowKeys = ref<number[]>([])
+  const migrating = ref(false)
   const pendingEdits = new Set<Promise<void>>()
   const rowEditVersions = new WeakMap<DepotMaintainPlanRow, number>()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -83,7 +84,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
     { immediate: true }
   )
 
-  const savePlans = () => {
+  const savePlans = async () => {
     if (saveTimer !== undefined) {
       clearTimeout(saveTimer)
       saveTimer = undefined
@@ -97,7 +98,15 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
     )
     if (next === options.getSavedPlans()) return
     lastEmitted = next
-    options.savePlans(next)
+    // 旧活动项首次保存时会被服务端换成当期关卡，等回读完成再允许修改目标量。
+    const legacy =
+      options.eventMode && plans.value.some(row => row.LegacyActivityFirst || row.LegacyIndex)
+    if (legacy) migrating.value = true
+    try {
+      await options.savePlans(next)
+    } finally {
+      if (legacy) migrating.value = false
+    }
   }
 
   const queueSave = () => {
@@ -227,7 +236,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
 
   const flushPendingEdits = async () => {
     while (pendingEdits.size > 0) await Promise.all([...pendingEdits])
-    if (saveTimer !== undefined) savePlans()
+    if (saveTimer !== undefined) await savePlans()
   }
 
   const hasPendingEdits = () => saveTimer !== undefined || pendingEdits.size > 0
@@ -239,6 +248,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
 
   return {
     plans,
+    migrating,
     selectedRowKeys,
     savePlans,
     queueSave,
