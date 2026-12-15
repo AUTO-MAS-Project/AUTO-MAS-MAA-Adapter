@@ -99,3 +99,28 @@ for (const legacy of [true, false]) {
     assert.equal(editor.migrating.value, false);
     editor.dispose();
 }
+
+// 两条旧材料计划可能回退到同一关。手改的目标优先，其余旧行仍交由后端迁移。
+{
+    const old = [
+        { StageType: "material", StageIndex: 1, DropCount: 20, LegacyIndex: true, MedicineCount: 2 },
+        { StageType: "material", StageIndex: 2, DropCount: 80, LegacyIndex: true },
+    ];
+    let payload = "";
+    const editor = useDepotMaintainPlanEditor({
+        eventMode: true,
+        getSavedPlans: () => JSON.stringify(old),
+        savePlans: async value => { payload = value },
+        isLoading: () => false,
+        loadStageCandidates: async () => {},
+        getBestStage: () => undefined,
+    });
+    const plan = editor.editEventPlan({ StageType: "material", StageIndex: 1, DropCount: 30 });
+    plan.DropCount = 30;
+    await editor.savePlans();
+    assert.deepEqual(JSON.parse(payload), [
+        { StageType: "material", StageIndex: 1, DropCount: 30, MedicineCount: 2 },
+        old[1],
+    ]);
+    editor.dispose();
+}

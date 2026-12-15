@@ -209,6 +209,14 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
     return row
   }
 
+  // 只有手动修改的行代表本期明确选择，自动补行时保留旧计划的迁移规则。
+  const editEventPlan = (seed: EventDepotMaintainPlan) => {
+    const plan = ensureEventPlan(seed)
+    delete plan.LegacyIndex
+    delete plan.LegacyActivityFirst
+    return plan
+  }
+
   const addPlan = () => {
     let stageIndex = 1
     while (plans.value.some(plan => plan.StageIndex === stageIndex)) stageIndex++
@@ -258,6 +266,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
     importPreset,
     appendPlans,
     ensureEventPlan,
+    editEventPlan,
     moveRow,
     addPlan,
     removePlan,
