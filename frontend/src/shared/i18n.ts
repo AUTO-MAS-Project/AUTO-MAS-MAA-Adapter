@@ -10,7 +10,8 @@ export function useI18n() {
   const t = (key: string, params?: Record<string, unknown>) => {
     if (te(key)) return params ? rawT(key, params) : rawT(key)
     const scoped = `plugins.maa_adapter.ui.${key}`
-    if (te(scoped)) return params ? rawT(scoped, params) : rawT(scoped)
+    const translated = params ? rawT(scoped, params) : rawT(scoped)
+    if (translated !== scoped) return translated
     return params ? rawT(key, params) : rawT(key)
   }
   return { t, te, locale }

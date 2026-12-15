@@ -128,7 +128,7 @@ async def prepare_user_update(
                 from maa_adapter import stages as stage_service
 
                 server = data.get("info", {}).get("server", user_config.info.server)
-                stage_info = await stage_service.get_stage_info("info", server=server)
+                stage_info = await stage_service.get_stage_info("Info", server=server)
                 stages = (
                     stage_info.get("Activity", [])
                     if stage_info.get("ActivityStatus") == "ready"

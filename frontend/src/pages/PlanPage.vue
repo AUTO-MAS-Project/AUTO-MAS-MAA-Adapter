@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowReactive, watch, watchEffect } from 'vue'
+import { planEditorKey } from '../features/stage/planEditorKey'
 import { SaveOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
 import FieldInput from '../features/stage/FieldInput.vue'
@@ -23,7 +24,8 @@ const disabled = computed(() => panel.locked.value || panel.busy.value || saving
 
 function t(key: string) {
   void locale.value
-  const full = `panel.editor.${key}`
+  const normalized = planEditorKey(key)
+  const full = `panel.editor.${normalized}`
   const translated = panel.t(full)
   return translated && translated !== full ? translated : key
 }
