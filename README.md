@@ -37,7 +37,7 @@
 ## 安装与发布
 
 发行包名为 **`auto-mas-maa-adapter`**，Python 导入名和插件 ID 为 **`maa_adapter`**。
-当前开发版依赖 **`auto-mas-core==5.10.0b2.dev4`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
+当前开发版依赖 **`auto-mas-core==5.10.0b2.dev5`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
 插件从市场安装后，不需要单独安装 MAA 适配源码。
 
 PyPI Trusted Publishing、构建、打标签发布及市场安装验证见 [发布说明](docs/PUBLISHING.md)。
