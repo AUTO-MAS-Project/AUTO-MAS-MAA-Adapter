@@ -57,7 +57,7 @@
     <SectionCard variant="plain" :title="t('core.edit.runConfiguration')">
       <ScriptHardTimeoutField
         v-model:value="formData.run.hard_time_limit"
-        @update:value="panel.editPhase && saveField('run', 'hard_time_limit', $event)"
+        @update:value="panel.editPhase && saveField('run', 'hard_time_limit', $event ?? 120)"
         @save="!panel.editPhase && saveField('run', 'hard_time_limit', formData.run.hard_time_limit)"
       />
       <a-row :gutter="24">
@@ -108,7 +108,7 @@
             </template>
             <a-input-number
               v-model:value="formData.run.annihilation_time_limit"
-              @update:value="panel.editPhase && saveField('run', 'annihilation_time_limit', $event)"
+              @update:value="panel.editPhase && saveField('run', 'annihilation_time_limit', $event ?? 1)"
               :min="1"
               :max="9999"
               size="large"
@@ -132,7 +132,7 @@
             </template>
             <a-input-number
               v-model:value="formData.run.routine_time_limit"
-              @update:value="panel.editPhase && saveField('run', 'routine_time_limit', $event)"
+              @update:value="panel.editPhase && saveField('run', 'routine_time_limit', $event ?? 1)"
               :min="1"
               :max="9999"
               size="large"
@@ -213,7 +213,7 @@
             </template>
             <a-input-number
               v-model:value="formData.run.game_update_time_limit"
-              @update:value="panel.editPhase && saveField('run', 'game_update_time_limit', $event)"
+              @update:value="panel.editPhase && saveField('run', 'game_update_time_limit', $event ?? 1)"
               :min="1"
               :max="9999"
               size="large"
