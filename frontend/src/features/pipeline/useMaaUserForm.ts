@@ -80,7 +80,6 @@ export function createScriptHooksPanel(panel: PluginPanelContext): PluginPanelCo
 
       // 路径权限由已保存的开关决定。关闭前把尚可写的路径与开关一起提交。
       const info = panel.values.value.info
-      const previous = info[toggle.field]
       const path = toggle.field.slice('if_'.length)
       const pathValue = info[path]
       const patch = toggle.value
@@ -89,10 +88,8 @@ export function createScriptHooksPanel(panel: PluginPanelContext): PluginPanelCo
       const result = await panel.saveConfig(patch, 'commit')
       if (!result.ok) {
         const current = panel.values.value.info
-        // 开启失败要撤回；关闭失败则保留关闭意图，避免下次保存只替换仍启用的脚本路径。
-        if (toggle.value && result.code !== 'stale_config' && current?.[toggle.field] === true) {
-          await panel.saveConfig([{ ...toggle, value: previous }], 'draft')
-        } else if (!toggle.value && current?.[toggle.field] === true && current[path] === pathValue) {
+        // 整页保存失败时保留开关和路径，用户重试时一起提交。
+        if (!toggle.value && current?.[toggle.field] === true && current[path] === pathValue) {
           // 等待回读时被拒绝还没写入草稿。若路径已由后台替换，则不重放旧操作。
           await panel.saveConfig([toggle], 'draft')
         }

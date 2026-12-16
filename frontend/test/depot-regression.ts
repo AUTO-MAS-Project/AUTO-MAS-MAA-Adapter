@@ -157,11 +157,16 @@ async function checkCheckpoint() {
                 return { ok: phase !== "commit" };
             },
         });
-        await failing.saveConfig([{ group: "info", field: "if_script_after_task", value: true }], "draft");
-        assert.equal(values.value.info.if_script_after_task, false);
-        assert.equal(values.value.info.script_after_task, "test.cmd");
+        for (const side of ["before", "after"]) {
+            const field = `script_${side}_task`;
+            const toggle = { group: "info", field: `if_${field}`, value: true };
+            values.value.info = { name: "Edited", [toggle.field]: false, [field]: "test.cmd" };
+            const result = await failing.saveConfig([toggle], "draft");
+            assert.equal(result.ok, false);
+            assert.deepEqual(values.value.info, { name: "Edited", [toggle.field]: true, [field]: "test.cmd" });
+        }
         const off = { group: "info", field: "if_script_after_task", value: false };
-        values.value.info.if_script_after_task = true;
+        values.value.info = { if_script_after_task: true, script_after_task: "test.cmd" };
         await failing.saveConfig([off], "draft");
         assert.equal(values.value.info.if_script_after_task, false);
         assert.equal(values.value.info.script_after_task, "test.cmd");
