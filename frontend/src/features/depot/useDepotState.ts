@@ -101,7 +101,7 @@ export function useDepotState(options: {
   const depotPlanEditor = withEditors
     ? useDepotMaintainPlanEditor({
         getSavedPlans: () => String(formData.task.depot_maintain_plans ?? '[]'),
-        savePlans: value => handleFieldSave('task.depot_maintain_plans', value),
+        savePlans: value => void handleFieldSave('task.depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
         getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
         isLoading: () => disabled.value,
@@ -111,7 +111,7 @@ export function useDepotState(options: {
   const eventDepotPlanEditor = withEditors
     ? useDepotMaintainPlanEditor({
         getSavedPlans: () => String(formData.task.event_depot_maintain_plans ?? '[]'),
-        savePlans: value => handleFieldSave('task.event_depot_maintain_plans', value),
+        savePlans: value => void handleFieldSave('task.event_depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
         getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
         isLoading: () => disabled.value,

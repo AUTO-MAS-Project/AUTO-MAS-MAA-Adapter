@@ -65,7 +65,7 @@
               ref="editorRef"
               class="tab-content"
               :form-data="formData"
-              :loading="loading || targetsBusy || copilotImporting"
+              :loading="loading || copilotImporting"
               :operator-catalog="operatorCatalog"
               :operator-options-loading="operatorOptionsLoading"
               :operator-options-error="operatorOptionsError"
@@ -83,7 +83,7 @@
           <a-tab-pane key="copilot" :tab="t('core.maaCopilot.analysisTab')">
             <CopilotCultivatePlanner
               class="tab-content"
-              :disabled="loading || targetsBusy || clipboardImporting"
+              :disabled="loading || clipboardImporting"
               :bound="sklandBound"
               :binding-key="sklandBoundComposite ?? ''"
               :catalog="operatorCatalog"
@@ -121,7 +121,6 @@ const props = defineProps<{
   loading: boolean
   leavingPage: boolean
   editorBusy: boolean
-  targetsBusy: boolean
   /** 干员目录（一图流全量表，含技能/模组名称目录；[] 表示已加载但为空） */
   operatorCatalog: CultivateOperatorCatalogEntry[]
   operatorOptionsLoading: boolean

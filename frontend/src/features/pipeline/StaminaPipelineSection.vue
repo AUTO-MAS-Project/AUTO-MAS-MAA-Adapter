@@ -12,7 +12,7 @@
     >
       <EventDepotPlanEditor
         :editor="eventDepotPlanEditor"
-        :loading="loading || eventDepotPlanEditor.migrating.value"
+        :loading="loading"
         :stages="activityStages"
         :template="activityTemplate"
         :item-options="depotItemOptions"

@@ -121,7 +121,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ retryActivity: [] }>()
 const { t } = useI18n()
-const { plans, ensureEventPlan, editEventPlan, savePlans, queueSave } = props.editor
+const { plans, ensureEventPlan, savePlans, queueSave } = props.editor
 const materialStages = computed(() => getEventDepotStages(props.stages))
 const orundumStages = computed(() => getEventOrundumStages(props.stages))
 const placeholder = computed(() => !props.stages.length && !!props.template?.length)
@@ -194,7 +194,7 @@ const itemTextOf = (stage: ActivityItem) =>
   stage.DropName
 
 const toggleFarm = (row: EventRow, farmed: boolean) => {
-  const plan = editEventPlan({
+  const plan = ensureEventPlan({
     StageType: row.type,
     StageIndex: row.index,
     DropCount: row.target,
@@ -205,7 +205,7 @@ const toggleFarm = (row: EventRow, farmed: boolean) => {
 }
 const setStageTarget = (row: EventRow, value: number | string | null) => {
   const next = Math.max(1, Math.trunc(Number(value) || 1))
-  const plan = editEventPlan({ StageType: row.type, StageIndex: row.index, DropCount: next })
+  const plan = ensureEventPlan({ StageType: row.type, StageIndex: row.index, DropCount: next })
   if (row.type === 'orundum' && plan.OrundumDropCount !== undefined) plan.OrundumDropCount = next
   else plan.DropCount = next
   queueSave()

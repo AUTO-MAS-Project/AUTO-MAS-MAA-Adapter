@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { computed, createRenderer, defineComponent, h } from "vue";
-import { useDepotMaintainPlanEditor } from "../src/features/depot/useDepotMaintainPlanEditor";
 import { useDepotState } from "../src/features/depot/useDepotState";
 
 const renderer = createRenderer<any, any>({
@@ -73,54 +72,3 @@ async function check(itemFails: boolean, inventoryFails: boolean) {
 await check(false, true);
 await check(true, false);
 await check(false, false);
-
-// 旧活动关保存后会迁移为当期材料关。只有等待这次回读时才需要暂停表格输入。
-for (const legacy of [true, false]) {
-    let release!: () => void;
-    const reading = new Promise<void>(resolve => { release = resolve });
-    const editor = useDepotMaintainPlanEditor({
-        eventMode: true,
-        getSavedPlans: () => JSON.stringify([{
-            StageType: legacy ? "activity" : "material",
-            StageIndex: 1,
-            DropCount: 100,
-            LegacyActivityFirst: legacy,
-        }]),
-        savePlans: () => reading,
-        isLoading: () => false,
-        loadStageCandidates: async () => {},
-        getBestStage: () => undefined,
-    });
-    editor.plans.value[0]!.Skip = true;
-    const saved = editor.savePlans();
-    assert.equal(editor.migrating.value, legacy);
-    release();
-    await saved;
-    assert.equal(editor.migrating.value, false);
-    editor.dispose();
-}
-
-// 两条旧材料计划可能回退到同一关。手改的目标优先，其余旧行仍交由后端迁移。
-{
-    const old = [
-        { StageType: "material", StageIndex: 1, DropCount: 20, LegacyIndex: true, MedicineCount: 2 },
-        { StageType: "material", StageIndex: 2, DropCount: 80, LegacyIndex: true },
-    ];
-    let payload = "";
-    const editor = useDepotMaintainPlanEditor({
-        eventMode: true,
-        getSavedPlans: () => JSON.stringify(old),
-        savePlans: async value => { payload = value },
-        isLoading: () => false,
-        loadStageCandidates: async () => {},
-        getBestStage: () => undefined,
-    });
-    const plan = editor.editEventPlan({ StageType: "material", StageIndex: 1, DropCount: 30 });
-    plan.DropCount = 30;
-    await editor.savePlans();
-    assert.deepEqual(JSON.parse(payload), [
-        { StageType: "material", StageIndex: 1, DropCount: 30, MedicineCount: 2 },
-        old[1],
-    ]);
-    editor.dispose();
-}
