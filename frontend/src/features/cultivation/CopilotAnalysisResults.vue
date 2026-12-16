@@ -254,7 +254,7 @@ const goalLines = (operator: MaaCopilotOperator) => {
       const skillIndex = target?.skillIndex
       const skillLabel =
         goal.kind === 'mastery' && (skillIndex === 1 || skillIndex === 2 || skillIndex === 3)
-          ? t(`core.edit.maaCultivateSkill${skillIndex}`)
+          ? t(`plugins.maa_adapter.edit.maaCultivateSkill${skillIndex}`)
           : null
       const name =
         target && skillLabel

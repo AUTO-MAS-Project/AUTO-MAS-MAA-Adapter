@@ -1,5 +1,5 @@
 <template>
-  <div class="stamina-pipeline">
+  <div ref="pipelineElement" class="stamina-pipeline">
     <p class="pipeline-overview">{{ t('core.maaStaminaPipeline.orderHint') }}</p>
     <PipelineRow
       :name="t('core.eventDepotPreview.name')"
@@ -76,16 +76,14 @@
         </a-button>
       </template>
     </PipelineRow>
-    <a-modal
+    <AppModal
       v-model:open="depotSettingsOpen"
       :title="t('plugins.maa_adapter.edit.maaDepotSettings')"
       :width="1100"
       wrap-class-name="maa-plan-settings-modal"
-      centered
-      destroy-on-close
-      :closable="!loading"
-      :mask-closable="!loading"
-      :keyboard="!loading"
+      :get-container="modalContainer"
+      footer="close"
+      :submitting="loading"
     >
       <DepotMaintainPlanEditor
         :editor="depotPlanEditor"
@@ -118,12 +116,7 @@
           @change="emitSave('task.' + field.key, $event)"
         />
       </a-form-item>
-      <template #footer>
-        <a-button :disabled="loading" @click="depotSettingsOpen = false">
-          {{ t('core.common.close') }}
-        </a-button>
-      </template>
-    </a-modal>
+    </AppModal>
 
     <!-- 理智作战 -->
     <PipelineRow
@@ -143,7 +136,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from '../../shared/i18n'
-import { PipelineRow } from '@auto-mas/ui'
+import { AppModal, PipelineRow } from '@auto-mas/ui'
 import DepotMaintainPlanEditor from '../depot/DepotMaintainPlanEditor.vue'
 import EventDepotPlanEditor from '../depot/EventDepotPlanEditor.vue'
 import { FieldLabelWithHint } from '@auto-mas/ui'
@@ -204,6 +197,8 @@ const { t } = useI18n()
 const panel = usePanelContext()
 const openCultivation = () => panel.openPage('cultivation')
 const depotSettingsOpen = ref(false)
+const pipelineElement = ref<HTMLElement | null>(null)
+const modalContainer = () => pipelineElement.value?.closest<HTMLElement>('.mas-plugin-root') ?? document.body
 const emitSave = (key: string, value: any) => emit('save', key, value)
 /* 长说明只留一行摘要，细读内容收进行尾 ? 的 tooltip（见 PipelineRow） */
 const eventDepotHint = computed(() =>

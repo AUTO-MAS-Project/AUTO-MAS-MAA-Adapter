@@ -210,7 +210,7 @@ const buildOptions = (
   const max = options.find(option => option.value === targetId)?.maxLevel ?? 3
   return levelOptionsWithSaved(max, savedLevel).map(level => ({
     value: level,
-    label: ctx.t(`core.edit.maaCultivateGoalLevel${level}`),
+    label: level <= 3 ? ctx.t(`core.edit.maaCultivateGoalLevel${level}`) : String(level),
   }))
 }
 

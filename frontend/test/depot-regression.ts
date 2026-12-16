@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { computed, createRenderer, defineComponent, h } from "vue";
+import { useDepotState } from "../src/features/depot/useDepotState";
+
+const renderer = createRenderer<any, any>({
+    patchProp() {},
+    insert() {},
+    remove() {},
+    createElement: () => ({}),
+    createText: () => ({}),
+    createComment: () => ({}),
+    setText() {},
+    setElementText() {},
+    parentNode: () => null,
+    nextSibling: () => null,
+});
+async function check(itemFails: boolean, inventoryFails: boolean) {
+    const requests: Array<{ path: string; body: any }> = [];
+    let state!: ReturnType<typeof useDepotState>;
+    const panel = {
+        request: async (_method: string, path: string, body: any) => {
+            requests.push({ path, body });
+            const failed = path.endsWith("/items") ? itemFails : inventoryFails;
+            return failed
+                ? { ok: true, status: 200, data: { code: 500, message: "unavailable" } }
+                : {
+                      ok: true,
+                      status: 200,
+                      data: path.endsWith("/items")
+                          ? { code: 200, data: [{ value: "30012", label: "固源岩" }] }
+                          : {
+                                code: 200,
+                                data: [{ value: "30012", label: "42" }],
+                                recognizedAt: "time",
+                            },
+                  };
+        },
+    };
+    const app = renderer.createApp(
+        defineComponent({
+            setup() {
+                state = useDepotState({
+                    panel: panel as any,
+                    disabled: computed(() => false),
+                    scriptId: computed(() => "script"),
+                    userId: computed(() => "user"),
+                    formData: {},
+                    handleFieldSave: async () => {},
+                    withEditors: false,
+                });
+                return () => h("div");
+            },
+        }),
+    );
+    app.mount({});
+    await state.loadDepotItemsAndInventory();
+    assert.deepEqual(
+        state.depotItemOptions.value,
+        itemFails ? [] : [{ value: "30012", label: "固源岩" }],
+    );
+    assert.equal(state.depotItemOptionsError.value, itemFails ? "unavailable" : "");
+    assert.deepEqual(state.depotInventory.value, inventoryFails ? {} : { "30012": 42 });
+    assert.equal(state.depotInventoryTime.value, inventoryFails ? "" : "time");
+    assert.equal(state.depotItemOptionsLoading.value, false);
+    assert.deepEqual(requests.find((r) => r.path.endsWith("/items"))?.body, { scriptId: "script" });
+    assert.deepEqual(requests.find((r) => r.path.endsWith("/inventory"))?.body, {
+        script: { scriptId: "script" },
+        userId: "user",
+    });
+    app.unmount();
+}
+await check(false, true);
+await check(true, false);
+await check(false, false);

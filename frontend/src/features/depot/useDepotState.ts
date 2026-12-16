@@ -35,31 +35,38 @@ export function useDepotState(options: {
     if (!scriptId.value) return
     depotItemOptionsLoading.value = true
     depotItemOptionsError.value = ''
-    try {
-      const [itemsRes, invRes] = await Promise.all([
-        panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/maa/depot/items', {
+    // 物品目录与账号识别档案互不依赖；没有档案时仍应显示物品名称。
+    const loadItems = async () => {
+      try {
+        const result = await panelRequest<{ data: SelectOption[] }>(panel, 'POST', '/maa/depot/items', {
           scriptId: scriptId.value,
-        }),
-        userId.value
-          ? panelRequest<{
-              data: Array<{ value: string; label: string }>
-              recognizedAt?: string | null
-            }>(panel, 'POST', '/maa/depot/inventory', {
-              script: { scriptId: scriptId.value },
-              userId: userId.value,
-            })
-          : Promise.resolve({ data: [], recognizedAt: '' }),
-      ])
-      depotItemOptions.value = itemsRes.data ?? []
-      depotInventory.value = Object.fromEntries(
-        (invRes.data ?? []).map(item => [item.value, Number(item.label) || 0])
-      )
-      depotInventoryTime.value = invRes.recognizedAt ?? ''
-    } catch (e) {
-      depotItemOptionsError.value = e instanceof Error ? e.message : String(e)
-    } finally {
-      depotItemOptionsLoading.value = false
+        })
+        depotItemOptions.value = result.data ?? []
+      } catch (error) {
+        depotItemOptionsError.value = error instanceof Error ? error.message : String(error)
+      } finally {
+        depotItemOptionsLoading.value = false
+      }
     }
+    const loadInventory = async () => {
+      if (!userId.value) return
+      try {
+        const inventory = await panelRequest<{
+          data: Array<{ value: string; label: string }>
+          recognizedAt?: string | null
+        }>(panel, 'POST', '/maa/depot/inventory', {
+          script: { scriptId: scriptId.value },
+          userId: userId.value,
+        })
+        depotInventory.value = Object.fromEntries(
+          (inventory.data ?? []).map(item => [item.value, Number(item.label) || 0])
+        )
+        depotInventoryTime.value = inventory.recognizedAt ?? ''
+      } catch {
+        // 尚未识别仓库时保留未知库存，不影响物品目录。
+      }
+    }
+    await Promise.all([loadItems(), loadInventory()])
   }
 
   let candidateBatchPromise: Promise<void> | undefined
