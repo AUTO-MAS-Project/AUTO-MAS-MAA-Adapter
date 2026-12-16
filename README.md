@@ -51,6 +51,8 @@ PyPI Trusted Publishing、构建、打标签发布及市场安装验证见 [发�
 在托管列表正常新建 MAA，使用原有的托管、账号、养成和计划界面。旧托管、账号与计划的 UID 和配置保持不变。
 不再提供“创建测试托管”的临时设置入口。
 
+使用 ModAVD 时，请选择支持原生 ModAVD 连接的 MAA，并确认 ModAVD 安装目录中包含 `extras/modavd_extras.dll`。
+
 ## 归属与运行
 
 - `src/maa_adapter` 持有完整模型、专项 API、配置恢复、作业平台、更新、养成、日志观察与执行逻辑。
