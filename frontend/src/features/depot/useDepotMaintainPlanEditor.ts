@@ -19,6 +19,7 @@ interface DepotMaintainPlanEditorOptions {
   getBestStage: (itemId: string) => string | undefined
   isLoading: () => boolean
   eventMode?: boolean
+  draft?: boolean
 }
 
 const DEBOUNCE_FLUSH_MS = 500
@@ -76,9 +77,11 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
       } catch {
         plans.value = []
       }
-      for (const itemId of new Set(plans.value.map(plan => plan.DropId).filter(Boolean))) {
-        void options.loadStageCandidates(itemId)
-      }
+      const itemIds = new Set(plans.value.map(plan => plan.DropId).filter(Boolean))
+      // 卸载时宿主会中止预取。手动选择和导入的请求仍由各自的调用方处理。
+      void Promise.all([...itemIds].map(id => options.loadStageCandidates(id))).catch(error => {
+        if (!disposed) console.error('[MAA] 无法预加载库存计划关卡', error)
+      })
     },
     { immediate: true }
   )
@@ -101,6 +104,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
   }
 
   const queueSave = () => {
+    if (options.draft) return savePlans()
     if (saveTimer !== undefined) clearTimeout(saveTimer)
     saveTimer = setTimeout(savePlans, DEBOUNCE_FLUSH_MS)
   }

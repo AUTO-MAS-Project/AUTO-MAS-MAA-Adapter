@@ -176,6 +176,10 @@ declare module '@auto-mas/host' {
       path: string,
       body?: unknown
     ) => Promise<PluginPanelRequestResult<T>>
+    /** 启用 Checkpoint 的编辑页将普通输入暂存，旧宿主不提供此字段。 */
+    readonly editPhase?: 'draft'
+    /** 在依赖最新配置的业务动作前调用，返回 false 时必须停止动作。 */
+    checkpoint?: () => Promise<boolean>
     saveConfig: (
       changes: PluginPanelChange[],
       phase?: 'draft' | 'commit'
@@ -187,7 +191,7 @@ declare module '@auto-mas/host' {
      * 如需在守卫内弹确认，请使用入参 `context.confirm` 并尊重 `context.signal`（勿用面板级 `panel.confirm`）；仍建议以冲刷在途写入与快速校验为主，避免长耗时交互确认。
      * 旧宿主或未接入离页守卫的宿主容器中为 undefined。
      */
-    registerBeforeLeave?: (guard: PluginPanelLeaveGuard) => () => void
+    registerBeforeLeave?: (guard: PluginPanelLeaveGuard, options?: { checkpoint?: boolean }) => () => void
     runAction: (
       group: string,
       field: string,
@@ -223,7 +227,10 @@ declare module '@auto-mas/host' {
    *   必须从 '@auto-mas/host' 调用；禁止再包一层，禁止各仓自己实现一份。
    *   把本文件复制到 env.d.ts 除外。
    */
-  export function usePanel(panel: PluginPanelContext): PluginPanelContext
+  export function usePanel(
+    panel: PluginPanelContext,
+    options?: { checkpoint?: boolean }
+  ): PluginPanelContext
 }
 
 declare module '@auto-mas/ui' {

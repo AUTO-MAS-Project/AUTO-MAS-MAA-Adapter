@@ -308,6 +308,60 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
 
 
 @pytest.mark.asyncio
+async def test_binding_checkpoint_precedes_owned_operator_sync(
+    monkeypatch, isolated_app_paths
+):
+    from unittest.mock import AsyncMock
+
+    from maa_adapter.config import user_update
+    from maa_adapter.cultivate import editor
+
+    scripts = ConfigCollection.build([MaaConfig])
+    await scripts.activate()
+    monkeypatch.setattr(Config, "ScriptConfig", scripts)
+    monkeypatch.setitem(config_manager._collections, "ScriptConfig", scripts)
+    script_uid = scripts.add(MaaConfig)
+    await scripts.commit()
+    users = scripts[script_uid].users
+    user_uid = users.add(MaaUserConfig)
+    await users.commit()
+    user = users[user_uid]
+    ids = str(script_uid), str(user_uid)
+    binding = {"cultivate_skland_account": "account", "cultivate_skland_uid": "role"}
+
+    async def load_progress(*args, **kwargs):
+        assert not config_manager.in_transaction
+        assert user.info.name == "已换绑"
+        assert user.task.cultivate_skland_account == "account"
+        assert user.task.cultivate_skland_uid == "role"
+        return ({"owned": object()},)
+
+    sync = AsyncMock(side_effect=load_progress)
+    monkeypatch.setattr(editor, "get_cultivate_skland_progression", sync)
+    monkeypatch.setattr(
+        user_update.depot_cultivate_service,
+        "operator_catalog",
+        AsyncMock(return_value=[]),
+    )
+    with pytest.raises(ValueError, match="先保存森空岛绑定"):
+        await Config.update_user(
+            *ids,
+            {
+                "info": {"name": "未提交"},
+                "task": {**binding, "cultivate_all_owned": True},
+            },
+        )
+    sync.assert_not_awaited()
+    assert user.info.name != "未提交"
+    assert user.task.cultivate_skland_uid == ""
+    await Config.update_user(*ids, {"info": {"name": "已换绑"}, "task": binding})
+    sync.assert_not_awaited()
+    await Config.update_user(*ids, {"task": {"cultivate_all_owned": True}})
+    sync.assert_awaited_once_with(*ids, force=True)
+    assert user.task.cultivate_all_owned
+
+
+@pytest.mark.asyncio
 async def test_shared_config_backup_preserves_original_and_respects_script_lock(
     monkeypatch, isolated_app_paths
 ):

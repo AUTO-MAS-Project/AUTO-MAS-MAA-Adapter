@@ -1,4 +1,9 @@
 {
+  "plugins.maa_adapter.user.config.task.cultivate_skland_account.label": "Skland-konto",
+  "plugins.maa_adapter.user.config.task.cultivate_skland_uid.label": "Skland-karaktär",
+  "plugins.maa_adapter.user.config.task.cultivate_targets.label": "Utvecklingsmål för operatörer",
+  "plugins.maa_adapter.user.config.task.depot_maintain_plans.label": "Plan för lagerhållning",
+  "plugins.maa_adapter.user.config.task.event_depot_maintain_plans.label": "Plan för lagerhållning under evenemang",
   "plugins.maa_adapter.config.Info.Server.options.Bilibili": "Bilibili",
   "plugins.maa_adapter.config.Info.Server.options.Official": "Officiell server (CN)",
   "plugins.maa_adapter.config.Info.Server.options.YoStarEN": "Global (YoStarEN)",
@@ -214,7 +219,7 @@
   "plugins.maa_adapter.panel.editor.copilotSource": "Tilldelningskälla",
   "plugins.maa_adapter.panel.editor.coverage": "Target täckning (%)",
   "plugins.maa_adapter.panel.editor.cycle": "Dagar per cykel",
-  "plugins.maa_adapter.panel.editor.day": "Dagens dag",
+  "plugins.maa_adapter.panel.editor.day": "Dag {day}",
   "plugins.maa_adapter.panel.editor.demands": "Materialkrav",
   "plugins.maa_adapter.panel.editor.elite": "Elite",
   "plugins.maa_adapter.panel.editor.emptyGoals": "Inga odlingsmål ännu",

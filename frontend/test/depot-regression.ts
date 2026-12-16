@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { computed, createRenderer, defineComponent, h } from "vue";
+import { computed, createRenderer, defineComponent, h, nextTick, ref } from "vue";
+import { createScriptHooksPanel, useMaaUserForm } from "../src/features/pipeline/useMaaUserForm";
+import { setCultivateManaged } from "../src/features/cultivation/cultivateManagement";
 import { useDepotState } from "../src/features/depot/useDepotState";
 
 const renderer = createRenderer<any, any>({
@@ -72,3 +74,151 @@ async function check(itemFails: boolean, inventoryFails: boolean) {
 await check(false, true);
 await check(true, false);
 await check(false, false);
+
+
+async function checkCheckpoint() {
+    const row = (id: number) => ({ Stage: "1-7", DropId: String(id), DropCount: 1 });
+    const values = ref<any>({ task: { depot_maintain_plans: JSON.stringify([row(1), row(2)]) } });
+    const calls: any[] = [];
+    let stale = false;
+    let accept = false;
+    let flush!: () => Promise<boolean>;
+    let release!: () => void;
+    const candidates = new Promise<void>(resolve => { release = resolve; });
+    const panel = {
+        values,
+        target: { scriptId: "s", userId: "u" },
+        configRevision: ref(1),
+        busy: ref(false),
+        locked: ref(false),
+        editPhase: "draft",
+        notify() {},
+        registerBeforeLeave(guard: () => Promise<boolean>, options: { checkpoint?: boolean }) {
+            assert.equal(options.checkpoint, true);
+            flush = guard;
+        },
+        async request(_method: string, path: string, body: { itemIds?: string[] }) {
+            if (path.endsWith("/candidates/batch") && body.itemIds?.includes("4")) {
+                await candidates;
+                return { ok: true, data: { code: 200, data: { "4": [{ value: "2-8" }] } } };
+            }
+            return { ok: true, data: { code: 200, data: [] } };
+        },
+        async checkpoint() {
+            calls.push("checkpoint");
+            return accept;
+        },
+        async saveConfig(changes: any[], phase: string) {
+            calls.push({ changes, phase });
+            if (stale) {
+                values.value.task.depot_maintain_plans = JSON.stringify([row(1), row(2), row(3)]);
+                return { ok: false, code: "stale_config" };
+            }
+            for (const { group, field, value } of changes) values.value[group][field] = value;
+            return { ok: true };
+        },
+    } as any;
+    let form!: ReturnType<typeof useMaaUserForm>;
+    let state!: ReturnType<typeof useDepotState>;
+    const app = renderer.createApp(defineComponent({
+        setup() {
+            form = useMaaUserForm(panel);
+            state = useDepotState({ ...form, panel, disabled: form.loading });
+            return () => h("div");
+        },
+    }));
+    app.mount({});
+    try {
+        const edit = form.handleFieldSave("task.if_infrast", true);
+        assert.equal(form.loading.value, false);
+        await edit;
+        assert.equal(calls[0].phase, "draft");
+        for (const side of ["before", "after"]) {
+            const field = `script_${side}_task`;
+            const toggle = { group: "info", field: `if_${field}`, value: true };
+            const path = { group: "info", field, value: "test.cmd" };
+            values.value.info = { [toggle.field]: false, [field]: null };
+            const save = createScriptHooksPanel(panel).saveConfig;
+            calls.length = 0;
+            await save([toggle], "draft");
+            await save([path], "draft");
+            const off = { ...toggle, value: false };
+            await save([off], "draft");
+            assert.deepEqual(calls, [
+                { changes: [toggle], phase: "commit" },
+                { changes: [path], phase: "draft" },
+                { changes: [off, path], phase: "commit" },
+            ]);
+        }
+        const failing = createScriptHooksPanel({
+            ...panel,
+            async saveConfig(changes, phase) {
+                await panel.saveConfig(changes, phase);
+                return { ok: phase !== "commit" };
+            },
+        });
+        await failing.saveConfig([{ group: "info", field: "if_script_after_task", value: true }], "draft");
+        assert.equal(values.value.info.if_script_after_task, false);
+        assert.equal(values.value.info.script_after_task, "test.cmd");
+        const off = { group: "info", field: "if_script_after_task", value: false };
+        values.value.info.if_script_after_task = true;
+        await failing.saveConfig([off], "draft");
+        assert.equal(values.value.info.if_script_after_task, false);
+        assert.equal(values.value.info.script_after_task, "test.cmd");
+
+        for (const conflict of [false, true]) {
+            values.value.info = { if_script_after_task: true, script_after_task: "draft.cmd" };
+            const refreshed = createScriptHooksPanel({
+                ...panel,
+                async saveConfig(changes, phase) {
+                    if (phase === "draft") return panel.saveConfig(changes, phase);
+                    if (conflict) values.value.info = { if_script_after_task: true, script_after_task: "server.cmd" };
+                    return { ok: false, code: "stale_config" };
+                },
+            });
+            await refreshed.saveConfig([off], "draft");
+            assert.equal(values.value.info.if_script_after_task, conflict);
+            assert.equal(values.value.info.script_after_task, conflict ? "server.cmd" : "draft.cmd");
+        }
+        const depot = state.depotPlanEditor!;
+        stale = true;
+        depot.removePlan(depot.plans.value[1].key);
+        await nextTick();
+        await nextTick();
+        assert.deepEqual(depot.plans.value.map(item => item.DropId), ["1", "2", "3"]);
+        stale = false;
+        depot.plans.value[0].DropCount = 99;
+        depot.queueSave();
+        assert.equal(depot.hasPendingEdits(), false);
+        assert.deepEqual(JSON.parse(calls.at(-1).changes[0].value), [{ ...row(1), DropCount: 99 }, row(2), row(3)]);
+        const current = depot.plans.value[0];
+        current.DropId = "4";
+        const changing = depot.onItemChange(current);
+        const saving = flush().then(() => JSON.parse(values.value.task.depot_maintain_plans));
+        await nextTick();
+        assert.equal(JSON.parse(values.value.task.depot_maintain_plans)[0].Stage, "");
+        release();
+        assert.deepEqual((await saving)[0], { ...row(4), Stage: "2-8", DropCount: 99 });
+        await changing;
+        calls.length = 0;
+        await form.changeBinding("account", "uid");
+        assert.deepEqual(calls.shift(), {
+            phase: "draft",
+            changes: [
+                { group: "task", field: "cultivate_skland_account", value: "account" },
+                { group: "task", field: "cultivate_skland_uid", value: "uid" },
+            ],
+        });
+        await setCultivateManaged(panel, true);
+        assert.deepEqual(calls, ["checkpoint"]);
+        accept = true;
+        await setCultivateManaged(panel, true);
+        assert.deepEqual(calls.slice(1), ["checkpoint", {
+            phase: "commit",
+            changes: [{ group: "task", field: "cultivate_all_owned", value: true }],
+        }]);
+    } finally {
+        app.unmount();
+    }
+}
+await checkCheckpoint();

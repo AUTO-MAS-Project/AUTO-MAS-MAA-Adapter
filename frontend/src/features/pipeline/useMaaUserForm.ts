@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import type { PluginPanelContext, PluginPanelValue } from '@auto-mas/host'
+import type { PluginPanelChange, PluginPanelContext, PluginPanelValue } from '@auto-mas/host'
 import { getDefaultMAAUserData } from './userDefaults'
 
 export function useMaaUserForm(panel: PluginPanelContext) {
@@ -38,22 +38,67 @@ export function useMaaUserForm(panel: PluginPanelContext) {
     { immediate: true, deep: true }
   )
 
-  const handleFieldSave = async (key: string, value: PluginPanelValue) => {
-    const dot = key.indexOf('.')
-    if (dot === -1) return
-    const group = key.slice(0, dot)
-    const field = key.slice(dot + 1)
-    if (formData[group]) formData[group][field] = value
-    pending.value++
+  async function edit(changes: PluginPanelChange[]) {
+    if (!panel.editPhase) pending.value++
     try {
-      const result = await panel.saveConfig([{ group, field, value }])
+      const result = await panel.saveConfig(changes, panel.editPhase)
       if (!result.ok) throw new Error(result.message || '保存失败')
     } catch (error) {
+      // 宿主拒绝过期写入时，让库存编辑器重新读取当前列表。
+      for (const { group, field } of changes) {
+        formData[group][field] = panel.values.value[group]?.[field]
+      }
       panel.notify('error', error instanceof Error ? error.message : String(error))
     } finally {
-      pending.value--
+      if (!panel.editPhase) pending.value--
     }
   }
 
-  return { scriptId, userId, formData, loading, handleFieldSave }
+  async function handleFieldSave(key: string, value: PluginPanelValue) {
+    const [group, field] = key.split('.')
+    if (group && field) await edit([{ group, field, value }])
+  }
+
+  function changeBinding(account: string, uid: string) {
+    return edit([
+      { group: 'task', field: 'cultivate_skland_account', value: account },
+      { group: 'task', field: 'cultivate_skland_uid', value: uid },
+    ])
+  }
+
+  return { scriptId, userId, formData, loading, handleFieldSave, changeBinding }
+}
+
+export function createScriptHooksPanel(panel: PluginPanelContext): PluginPanelContext {
+  if (!panel.editPhase) return panel
+  return {
+    ...panel,
+    async saveConfig(changes, phase) {
+      const [toggle] = changes
+      if (toggle?.field !== 'if_script_before_task' && toggle?.field !== 'if_script_after_task')
+        return panel.saveConfig(changes, phase)
+
+      // 路径权限由已保存的开关决定。关闭前把尚可写的路径与开关一起提交。
+      const info = panel.values.value.info
+      const previous = info[toggle.field]
+      const path = toggle.field.slice('if_'.length)
+      const pathValue = info[path]
+      const patch = toggle.value
+        ? changes
+        : [...changes, { group: 'info', field: path, value: pathValue }]
+      const result = await panel.saveConfig(patch, 'commit')
+      if (!result.ok) {
+        const current = panel.values.value.info
+        // 开启失败要撤回；关闭失败则保留关闭意图，避免下次保存只替换仍启用的脚本路径。
+        if (toggle.value && result.code !== 'stale_config' && current?.[toggle.field] === true) {
+          await panel.saveConfig([{ ...toggle, value: previous }], 'draft')
+        } else if (!toggle.value && current?.[toggle.field] === true && current[path] === pathValue) {
+          // 等待回读时被拒绝还没写入草稿。若路径已由后台替换，则不重放旧操作。
+          await panel.saveConfig([toggle], 'draft')
+        }
+        panel.notify('error', result.message || '保存失败')
+      }
+      return result
+    },
+  }
 }

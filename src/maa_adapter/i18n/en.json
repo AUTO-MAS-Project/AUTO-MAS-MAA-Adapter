@@ -1,4 +1,9 @@
 {
+  "plugins.maa_adapter.user.config.task.cultivate_skland_account.label": "Skland account",
+  "plugins.maa_adapter.user.config.task.cultivate_skland_uid.label": "Skland character",
+  "plugins.maa_adapter.user.config.task.cultivate_targets.label": "Operator cultivation targets",
+  "plugins.maa_adapter.user.config.task.depot_maintain_plans.label": "Depot maintenance plan",
+  "plugins.maa_adapter.user.config.task.event_depot_maintain_plans.label": "Event depot maintenance plan",
   "plugins.maa_adapter.config.action.open_config_folder.label": "Open configuration folder",
   "plugins.maa_adapter.config.doc": "https://doc.auto-mas.top/docs/script-guide/maa.html",
   "plugins.maa_adapter.config.info.server.options.Bilibili": "Bilibili",
@@ -220,7 +225,7 @@
   "plugins.maa_adapter.panel.editor.copilotSource": "Assignment source",
   "plugins.maa_adapter.panel.editor.coverage": "Target coverage (%)",
   "plugins.maa_adapter.panel.editor.cycle": "Days per cycle",
-  "plugins.maa_adapter.panel.editor.day": "Day",
+  "plugins.maa_adapter.panel.editor.day": "Day {day}",
   "plugins.maa_adapter.panel.editor.demands": "Material demands",
   "plugins.maa_adapter.panel.editor.elite": "Elite",
   "plugins.maa_adapter.panel.editor.emptyGoals": "No cultivation goals yet",

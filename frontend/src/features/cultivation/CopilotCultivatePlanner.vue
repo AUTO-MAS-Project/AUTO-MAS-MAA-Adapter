@@ -294,7 +294,8 @@ const analyze = async () => {
   error.value = ''
   result.value = null
   try {
-    // 绑定先在表单回显，须等原有保存队列完成后再读取该角色。
+    if (panel.checkpoint && !(await panel.checkpoint())) return
+    if (version !== generation || bindingKey !== props.bindingKey) return
     await props.prepareAnalysis()
     if (version !== generation) return
     const response = await api.analyze({

@@ -4,7 +4,7 @@ import { panelRequest } from '../../shared/panelRequest'
 import type { CultivatePreviewOut, SelectOption } from '../../shared/types'
 import { useMaaCultivateDataApi, useMaaCultivateImportApi } from './api'
 import { cultivateDataRefreshKey } from './cultivateDataRefresh'
-import { cultivateManagementKey } from './cultivateManagement'
+import { cultivateManagementKey, setCultivateManaged } from './cultivateManagement'
 import {
   mergeCultivateTargets,
   normalizeCultivateCatalog,
@@ -130,7 +130,7 @@ export function useCultivationState(options: {
       if (cultivateManaging.value || disabled.value || !userId.value) return
       cultivateManaging.value = true
       try {
-        await handleFieldSave('task.cultivate_all_owned', enabled)
+        await setCultivateManaged(panel, enabled)
       } finally {
         cultivateManaging.value = false
       }

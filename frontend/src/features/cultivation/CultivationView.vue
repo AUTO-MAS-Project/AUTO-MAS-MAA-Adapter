@@ -15,7 +15,7 @@
           <a-breadcrumb-item>{{ t('core.maaCopilot.pageTitle') }}</a-breadcrumb-item>
         </a-breadcrumb>
         <h1 class="page-title">{{ t('core.maaCopilot.pageTitle') }}</h1>
-        <p class="cultivation-desc">{{ t('core.maaCopilot.saveHint') }}</p>
+        <p v-if="!checkpoint" class="cultivation-desc">{{ t('core.maaCopilot.saveHint') }}</p>
       </div>
       <a-space class="cultivation-actions" wrap>
         <CultivateDataRefresh
@@ -40,6 +40,7 @@
 
       <!-- 总览：启停/绑定/执行设置 + 关键数字 -->
       <CultivationOverview
+        @binding="(account, uid) => emit('binding', account, uid)"
         :form-data="formData"
         :loading="loading"
         :editor-busy="editorBusy"
@@ -120,6 +121,7 @@ const props = defineProps<{
   formData: any
   loading: boolean
   leavingPage: boolean
+  checkpoint?: boolean
   editorBusy: boolean
   /** 干员目录（一图流全量表，含技能/模组名称目录；[] 表示已加载但为空） */
   operatorCatalog: CultivateOperatorCatalogEntry[]
@@ -147,6 +149,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   save: [key: string, value: PluginPanelValue]
+  binding: [account: string, uid: string]
   back: []
 }>()
 

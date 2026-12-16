@@ -181,7 +181,10 @@ const props = defineProps<{
   cultivatePreviewError: string
 }>()
 
-const emit = defineEmits<{ save: [key: string, value: PluginPanelValue] }>()
+const emit = defineEmits<{
+  save: [key: string, value: PluginPanelValue]
+  binding: [account: string, uid: string]
+}>()
 
 const { t } = useI18n()
 
@@ -208,14 +211,12 @@ const handleSklandRoleChange = (value: unknown) => {
   const composite = String(value ?? '')
   if (!composite) {
     // 清空 = 解除绑定（后端按两个字段均为空视为未绑定）
-    emit('save', 'task.cultivate_skland_account', '')
-    emit('save', 'task.cultivate_skland_uid', '')
+    emit('binding', '', '')
     return
   }
   const separator = composite.indexOf('|')
   if (separator <= 0) return
-  emit('save', 'task.cultivate_skland_account', composite.slice(0, separator))
-  emit('save', 'task.cultivate_skland_uid', composite.slice(separator + 1))
+  emit('binding', composite.slice(0, separator), composite.slice(separator + 1))
 }
 const onRoleDropdownVisible = (visible: boolean) => {
   if (visible && !props.sklandRoleLoading && !props.sklandRoleOptions.length) {

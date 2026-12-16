@@ -100,6 +100,7 @@ export function useDepotState(options: {
 
   const depotPlanEditor = withEditors
     ? useDepotMaintainPlanEditor({
+        draft: !!panel.editPhase,
         getSavedPlans: () => String(formData.task.depot_maintain_plans ?? '[]'),
         savePlans: value => void handleFieldSave('task.depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
@@ -110,6 +111,7 @@ export function useDepotState(options: {
     : undefined
   const eventDepotPlanEditor = withEditors
     ? useDepotMaintainPlanEditor({
+        draft: !!panel.editPhase,
         getSavedPlans: () => String(formData.task.event_depot_maintain_plans ?? '[]'),
         savePlans: value => void handleFieldSave('task.event_depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
@@ -119,6 +121,15 @@ export function useDepotState(options: {
       })
     : undefined
 
+  if (panel.editPhase && withEditors) {
+    panel.registerBeforeLeave?.(
+      async () => {
+        await Promise.all([depotPlanEditor?.flushPendingEdits(), eventDepotPlanEditor?.flushPendingEdits()])
+        return true
+      },
+      { checkpoint: true }
+    )
+  }
   onScopeDispose(() => {
     depotPlanEditor?.dispose()
     eventDepotPlanEditor?.dispose()

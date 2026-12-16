@@ -56,9 +56,10 @@ export function useInfrastructure(options: {
       mode: 'file',
       filters: [{ name: 'JSON', extensions: ['json'] }],
     })
-    if (!picked.path) return
+    if (!picked.path || importInfrastLoading.value) return
     importInfrastLoading.value = true
     try {
+      if (panel.checkpoint && !(await panel.checkpoint())) return
       await panelRequest(panel, 'POST', '/user/infrastructure', {
         scriptId: scriptId.value,
         userId: userId.value,
@@ -77,6 +78,7 @@ export function useInfrastructure(options: {
 
   const handleSelectInfrastPlan = async (index: number, label: string) => {
     try {
+      if (panel.checkpoint && !(await panel.checkpoint())) return
       const res = await panelRequest<{ index: number }>(
         panel,
         'POST',
