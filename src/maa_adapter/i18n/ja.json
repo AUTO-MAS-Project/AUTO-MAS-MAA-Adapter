@@ -1,4 +1,9 @@
 {
+  "plugins.maa_adapter.user.config.task.cultivate_skland_account.label": "森空島アカウント",
+  "plugins.maa_adapter.user.config.task.cultivate_skland_uid.label": "森空島のキャラクター",
+  "plugins.maa_adapter.user.config.task.cultivate_targets.label": "オペレーター育成目標",
+  "plugins.maa_adapter.user.config.task.depot_maintain_plans.label": "在庫維持計画",
+  "plugins.maa_adapter.user.config.task.event_depot_maintain_plans.label": "イベント在庫維持計画",
   "plugins.maa_adapter.config.action.open_config_folder.label": "設定フォルダーを開く",
   "plugins.maa_adapter.config.doc": "https://doc.auto-mas.top/docs/script-guide/maa.html",
   "plugins.maa_adapter.config.info.server.options.Bilibili": "Bilibili版",
@@ -220,7 +225,7 @@
   "plugins.maa_adapter.panel.editor.copilotSource": "作戦データの出典",
   "plugins.maa_adapter.panel.editor.coverage": "目標カバー率（%）",
   "plugins.maa_adapter.panel.editor.cycle": "周期の日数",
-  "plugins.maa_adapter.panel.editor.day": "日付枠",
+  "plugins.maa_adapter.panel.editor.day": "{day}日目",
   "plugins.maa_adapter.panel.editor.demands": "素材需要",
   "plugins.maa_adapter.panel.editor.elite": "昇進",
   "plugins.maa_adapter.panel.editor.emptyGoals": "育成目標が未設定です",

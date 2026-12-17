@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import type { PluginPanelContext, PluginPanelValue } from '@auto-mas/host'
+import type { PluginPanelChange, PluginPanelContext, PluginPanelValue } from '@auto-mas/host'
 import { getDefaultMAAUserData } from './userDefaults'
 
 export function useMaaUserForm(panel: PluginPanelContext) {
@@ -38,22 +38,81 @@ export function useMaaUserForm(panel: PluginPanelContext) {
     { immediate: true, deep: true }
   )
 
-  const handleFieldSave = async (key: string, value: PluginPanelValue) => {
-    const dot = key.indexOf('.')
-    if (dot === -1) return
-    const group = key.slice(0, dot)
-    const field = key.slice(dot + 1)
-    if (formData[group]) formData[group][field] = value
-    pending.value++
+  async function edit(
+    changes: PluginPanelChange[],
+    phase: 'draft' | 'commit' = panel.editPhase ?? 'commit'
+  ) {
+    if (phase === 'commit') pending.value++
     try {
-      const result = await panel.saveConfig([{ group, field, value }])
+      const result = await panel.saveConfig(changes, phase)
       if (!result.ok) throw new Error(result.message || '保存失败')
+      return true
     } catch (error) {
+      // 显示宿主仍保留的值；由持有独立行数据的编辑器同步其列表。
+      for (const { group, field } of changes) {
+        formData[group][field] = panel.values.value[group]?.[field]
+      }
       panel.notify('error', error instanceof Error ? error.message : String(error))
+      return false
     } finally {
-      pending.value--
+      if (phase === 'commit') pending.value--
     }
   }
 
-  return { scriptId, userId, formData, loading, handleFieldSave }
+  async function handleFieldSave(key: string, value: PluginPanelValue) {
+    const [group, field] = key.split('.')
+    if (!group || !field) return false
+    return edit([{ group, field, value }])
+  }
+
+  async function changeBinding(account: string, uid: string) {
+    // 练度和材料预览只认已保存的角色，换绑和解绑都需先提交整页。
+    const changes = [
+      { group: 'task', field: 'cultivate_skland_account', value: account },
+      { group: 'task', field: 'cultivate_skland_uid', value: uid },
+    ]
+    const previous = changes.map(change => ({ ...change, value: formData.task[change.field] }))
+    if (await edit(changes, 'commit')) return true
+    // 换绑失败只撤销这次选择，保留本页其他草稿和宿主已刷新回来的值。
+    if (
+      panel.editPhase &&
+      changes.every(({ field, value }) => panel.values.value.task?.[field] === value)
+    ) {
+      await edit(previous, 'draft')
+    }
+    return false
+  }
+
+  return { scriptId, userId, formData, loading, handleFieldSave, changeBinding }
+}
+
+export function createScriptHooksPanel(panel: PluginPanelContext): PluginPanelContext {
+  if (!panel.editPhase) return panel
+  return {
+    ...panel,
+    async saveConfig(changes, phase) {
+      const [toggle] = changes
+      if (toggle?.field !== 'if_script_before_task' && toggle?.field !== 'if_script_after_task')
+        return panel.saveConfig(changes, phase)
+
+      // 路径权限由已保存的开关决定。关闭前把尚可写的路径与开关一起提交。
+      const info = panel.values.value.info
+      const path = toggle.field.slice('if_'.length)
+      const pathValue = info[path]
+      const patch = toggle.value
+        ? changes
+        : [...changes, { group: 'info', field: path, value: pathValue }]
+      const result = await panel.saveConfig(patch, 'commit')
+      if (!result.ok) {
+        const current = panel.values.value.info
+        // 整页保存失败时保留开关和路径，用户重试时一起提交。
+        if (!toggle.value && current?.[toggle.field] === true && current[path] === pathValue) {
+          // 等待回读时被拒绝还没写入草稿。若路径已由后台替换，则不重放旧操作。
+          await panel.saveConfig([toggle], 'draft')
+        }
+        panel.notify('error', result.message || '保存失败')
+      }
+      return result
+    },
+  }
 }

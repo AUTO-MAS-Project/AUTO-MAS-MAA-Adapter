@@ -1,4 +1,9 @@
 {
+  "plugins.maa_adapter.user.config.task.cultivate_skland_account.label": "森空島帳號",
+  "plugins.maa_adapter.user.config.task.cultivate_skland_uid.label": "森空島角色",
+  "plugins.maa_adapter.user.config.task.cultivate_targets.label": "幹員養成目標",
+  "plugins.maa_adapter.user.config.task.depot_maintain_plans.label": "庫存保持計畫",
+  "plugins.maa_adapter.user.config.task.event_depot_maintain_plans.label": "活動庫存保持計畫",
   "plugins.maa_adapter.config.Info.Server.options.Bilibili": "B服",
   "plugins.maa_adapter.config.Info.Server.options.Official": "官服",
   "plugins.maa_adapter.config.Info.Server.options.YoStarEN": "國際服（YoStarEN）",
@@ -214,7 +219,7 @@
   "plugins.maa_adapter.panel.editor.copilotSource": "作業來源",
   "plugins.maa_adapter.panel.editor.coverage": "目標覆蓋率（%）",
   "plugins.maa_adapter.panel.editor.cycle": "輪換天數",
-  "plugins.maa_adapter.panel.editor.day": "日期槽位",
+  "plugins.maa_adapter.panel.editor.day": "第 {day} 天",
   "plugins.maa_adapter.panel.editor.demands": "材料需求",
   "plugins.maa_adapter.panel.editor.elite": "精英化",
   "plugins.maa_adapter.panel.editor.emptyGoals": "尚未新增養成目標",

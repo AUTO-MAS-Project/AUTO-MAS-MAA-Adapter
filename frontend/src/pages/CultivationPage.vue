@@ -6,6 +6,7 @@
     :form-data="formData"
     :loading="loading"
     :leaving-page="false"
+    :checkpoint="!!panel.editPhase"
     :editor-busy="loading"
     :operator-catalog="cultivateOperatorCatalog"
     :operator-options-loading="cultivateOperatorOptionsLoading"
@@ -22,6 +23,7 @@
     :import-cultivate-targets="importCultivateTargets"
     :prepare-copilot-analysis="prepareCopilotAnalysis"
     @save="handleFieldSave"
+    @binding="changeBinding"
     @back="panel.back()"
   />
 </template>
@@ -37,10 +39,10 @@ import { useMaaUserForm } from '../features/pipeline/useMaaUserForm'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
 
-const panel = usePanel(props.panel)
+const panel = usePanel(props.panel, { checkpoint: true })
 providePanelContext(panel)
 
-const { scriptId, userId, formData, loading, handleFieldSave } = useMaaUserForm(panel)
+const { scriptId, userId, formData, loading, handleFieldSave, changeBinding: saveBinding } = useMaaUserForm(panel)
 const { depotItemOptions, loadDepotItemsAndInventory } = useDepotState({
   panel,
   disabled: loading,
@@ -62,6 +64,7 @@ const {
   cultivatePreviewLoading,
   cultivatePreviewError,
   loadCultivatePreview,
+  changeBinding,
   importCultivateTargets,
   prepareCopilotAnalysis,
 } = useCultivationState({
@@ -71,6 +74,7 @@ const {
   userId,
   formData,
   handleFieldSave,
+  saveBinding,
   reloadDepot: loadDepotItemsAndInventory,
 })
 

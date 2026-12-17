@@ -1,4 +1,9 @@
 {
+  "plugins.maa_adapter.user.config.task.cultivate_skland_account.label": "森空岛账号",
+  "plugins.maa_adapter.user.config.task.cultivate_skland_uid.label": "森空岛角色",
+  "plugins.maa_adapter.user.config.task.cultivate_targets.label": "干员养成目标",
+  "plugins.maa_adapter.user.config.task.depot_maintain_plans.label": "库存保持计划",
+  "plugins.maa_adapter.user.config.task.event_depot_maintain_plans.label": "活动库存保持计划",
   "plugins.maa_adapter.config.action.open_config_folder.label": "打开配置文件夹",
   "plugins.maa_adapter.config.doc": "https://doc.auto-mas.top/docs/script-guide/maa.html",
   "plugins.maa_adapter.config.info.server.options.Bilibili": "B服",
@@ -220,7 +225,7 @@
   "plugins.maa_adapter.panel.editor.copilotSource": "作业来源",
   "plugins.maa_adapter.panel.editor.coverage": "目标覆盖率（%）",
   "plugins.maa_adapter.panel.editor.cycle": "轮换天数",
-  "plugins.maa_adapter.panel.editor.day": "日期槽位",
+  "plugins.maa_adapter.panel.editor.day": "第 {day} 天",
   "plugins.maa_adapter.panel.editor.demands": "材料需求",
   "plugins.maa_adapter.panel.editor.elite": "精英化",
   "plugins.maa_adapter.panel.editor.emptyGoals": "尚未添加养成目标",

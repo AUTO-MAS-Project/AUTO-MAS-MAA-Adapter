@@ -19,11 +19,12 @@
             </template>
             <a-input
               v-model:value="formData.info.name"
+              @update:value="panel.editPhase && saveField('info', 'name', $event)"
               :placeholder="t('core.edit.enterScriptName')"
               size="large"
               class="modern-input"
               :disabled="disabled"
-              @blur="saveField('info', 'name', formData.info.name)"
+              @blur="!panel.editPhase && saveField('info', 'name', formData.info.name)"
             />
           </a-form-item>
         </a-col>
@@ -56,7 +57,8 @@
     <SectionCard variant="plain" :title="t('core.edit.runConfiguration')">
       <ScriptHardTimeoutField
         v-model:value="formData.run.hard_time_limit"
-        @save="saveField('run', 'hard_time_limit', formData.run.hard_time_limit)"
+        @update:value="panel.editPhase && saveField('run', 'hard_time_limit', $event ?? 120)"
+        @save="!panel.editPhase && saveField('run', 'hard_time_limit', formData.run.hard_time_limit)"
       />
       <a-row :gutter="24">
         <a-col :span="12">
@@ -85,11 +87,12 @@
         <a-col :span="12">
           <ScriptRunLimitField
             v-model="formData.run.proxy_times_limit"
+            @update:model-value="panel.editPhase && saveField('run', 'proxy_times_limit', $event)"
             kind="daily"
             :label="t('core.edit.runsPerDayThis')"
             :hint="t('core.edit.skipRunOnceThis')"
             enhanced
-            @save="saveField('run', 'proxy_times_limit', formData.run.proxy_times_limit)"
+            @save="!panel.editPhase && saveField('run', 'proxy_times_limit', formData.run.proxy_times_limit)"
           />
         </a-col>
       </a-row>
@@ -105,6 +108,7 @@
             </template>
             <a-input-number
               v-model:value="formData.run.annihilation_time_limit"
+              @update:value="panel.editPhase && saveField('run', 'annihilation_time_limit', $event ?? 1)"
               :min="1"
               :max="9999"
               size="large"
@@ -112,7 +116,7 @@
               style="width: 100%"
               :disabled="disabled"
               @blur="
-                saveField('run', 'annihilation_time_limit', formData.run.annihilation_time_limit)
+                !panel.editPhase && saveField('run', 'annihilation_time_limit', formData.run.annihilation_time_limit)
               "
             />
           </a-form-item>
@@ -128,24 +132,26 @@
             </template>
             <a-input-number
               v-model:value="formData.run.routine_time_limit"
+              @update:value="panel.editPhase && saveField('run', 'routine_time_limit', $event ?? 1)"
               :min="1"
               :max="9999"
               size="large"
               class="modern-number-input"
               style="width: 100%"
               :disabled="disabled"
-              @blur="saveField('run', 'routine_time_limit', formData.run.routine_time_limit)"
+              @blur="!panel.editPhase && saveField('run', 'routine_time_limit', formData.run.routine_time_limit)"
             />
           </a-form-item>
         </a-col>
         <a-col :span="8">
           <ScriptRunLimitField
             v-model="formData.run.run_times_limit"
+            @update:model-value="panel.editPhase && saveField('run', 'run_times_limit', $event)"
             kind="retry"
             :label="t('core.edit.retryLimit')"
             :hint="t('core.edit.ifRunStillUnfinished')"
             enhanced
-            @save="saveField('run', 'run_times_limit', formData.run.run_times_limit)"
+            @save="!panel.editPhase && saveField('run', 'run_times_limit', formData.run.run_times_limit)"
           />
         </a-col>
       </a-row>
@@ -207,6 +213,7 @@
             </template>
             <a-input-number
               v-model:value="formData.run.game_update_time_limit"
+              @update:value="panel.editPhase && saveField('run', 'game_update_time_limit', $event ?? 1)"
               :min="1"
               :max="9999"
               size="large"
@@ -214,7 +221,7 @@
               style="width: 100%"
               :disabled="disabled || !formData.run.if_check_game_update"
               @blur="
-                saveField('run', 'game_update_time_limit', formData.run.game_update_time_limit)
+                !panel.editPhase && saveField('run', 'game_update_time_limit', formData.run.game_update_time_limit)
               "
             />
           </a-form-item>
@@ -233,7 +240,7 @@
       :cdk-hint="t('core.edit.updateTakeoverCdkTip')"
       @enabled="handleUpdateEnabled"
       @channel="handleUpdateChannel"
-      @cdk="formData.updates.mirror_chyan_cdk = $event"
+      @cdk="changeCdk"
       @save-cdk="handleSaveCdk"
     >
       <template #package-mode>
@@ -272,7 +279,7 @@ import { providePanelContext } from '../shared/panelContext'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
 
-const panel = usePanel(props.panel)
+const panel = usePanel(props.panel, { checkpoint: true })
 providePanelContext(panel)
 const { t } = useI18n()
 const pending = ref(0)
@@ -328,14 +335,14 @@ watch(
 )
 
 const saveField = async (group: string, field: string, value: PluginPanelValue) => {
-  pending.value++
+  if (!panel.editPhase) pending.value++
   try {
-    const result = await panel.saveConfig([{ group, field, value }])
+    const result = await panel.saveConfig([{ group, field, value }], panel.editPhase)
     if (!result.ok) throw new Error(result.message || '保存失败')
   } catch (error) {
     panel.notify('error', error instanceof Error ? error.message : String(error))
   } finally {
-    pending.value--
+    if (!panel.editPhase) pending.value--
   }
 }
 
@@ -400,8 +407,13 @@ const handleUpdateChannel = (channel: 'stable' | 'beta') => {
   saveField('updates', 'channel', channel)
 }
 
+const changeCdk = (value: string) => {
+  formData.updates.mirror_chyan_cdk = value
+  if (panel.editPhase) void saveField('updates', 'mirror_chyan_cdk', value)
+}
+
 const handleSaveCdk = () => {
-  saveField('updates', 'mirror_chyan_cdk', formData.updates.mirror_chyan_cdk ?? '')
+  if (!panel.editPhase) void saveField('updates', 'mirror_chyan_cdk', formData.updates.mirror_chyan_cdk ?? '')
   void refreshCdk()
 }
 </script>

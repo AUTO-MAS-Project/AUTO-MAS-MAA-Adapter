@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import { buildCultivateOperatorViews } from "../src/features/cultivation/cultivateGoalLines";
+import { labelWeekday } from "../src/features/stage/stage";
 import { planEditorKey } from "../src/features/stage/planEditorKey";
+import { ANNIHILATION_WEEKDAY_OPTIONS, summarizeAnnihilation } from "../src/features/pipeline/taskSummaries";
+import { getDefaultMAAUserData } from "../src/features/pipeline/userDefaults";
+
+assert.equal(labelWeekday("monday", "zh_CN"), "星期一");
+assert.equal(labelWeekday("sunday", "en"), "Sunday");
+
+// 剿灭开始日保存的是枚举值，和计划表的小写分组名不同。
+const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+assert.deepEqual(ANNIHILATION_WEEKDAY_OPTIONS.map(option => option.value), days);
+assert.equal(getDefaultMAAUserData().task.annihilation_start_weekday, days[0]);
+for (const [index, day] of days.entries()) {
+    assert.ok(summarizeAnnihilation("Annihilation", day, false).includes("周" + "一二三四五六日"[index] + "起"));
+}
+
 for (const [field, key] of Object.entries({
     medicine_numb: "MedicineNumb",
     series_numb: "SeriesNumb",

@@ -1,4 +1,9 @@
 {
+  "plugins.maa_adapter.user.config.task.cultivate_skland_account.label": "Skland-Konto",
+  "plugins.maa_adapter.user.config.task.cultivate_skland_uid.label": "Skland-Charakter",
+  "plugins.maa_adapter.user.config.task.cultivate_targets.label": "Entwicklungsziele für Operatoren",
+  "plugins.maa_adapter.user.config.task.depot_maintain_plans.label": "Plan zur Bestandspflege",
+  "plugins.maa_adapter.user.config.task.event_depot_maintain_plans.label": "Plan zur Bestandspflege im Event",
   "plugins.maa_adapter.config.Info.Server.options.Bilibili": "Bilibili",
   "plugins.maa_adapter.config.Info.Server.options.Official": "Offizieller Server (CN)",
   "plugins.maa_adapter.config.Info.Server.options.YoStarEN": "Global (YoStarEN)",
@@ -214,7 +219,7 @@
   "plugins.maa_adapter.panel.editor.copilotSource": "Zuweisungsquelle",
   "plugins.maa_adapter.panel.editor.coverage": "Zielerreichung (%)",
   "plugins.maa_adapter.panel.editor.cycle": "Tage pro Zyklus",
-  "plugins.maa_adapter.panel.editor.day": "Tag",
+  "plugins.maa_adapter.panel.editor.day": "Tag {day}",
   "plugins.maa_adapter.panel.editor.demands": "Werkstoffliche Anforderungen",
   "plugins.maa_adapter.panel.editor.elite": "Elite",
   "plugins.maa_adapter.panel.editor.emptyGoals": "Noch keine Kultivierungsziele",

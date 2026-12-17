@@ -9,6 +9,7 @@ const props = defineProps<{
   value: Value
   options?: Option[]
   autocompleteOptions?: Option[]
+  draft?: boolean
   min?: number
   max?: number
   readonly?: boolean
@@ -20,6 +21,8 @@ const textDraft = ref(String(props.value ?? ''))
 watch(
   () => props.value,
   next => {
+    // 清空关卡时草稿用 '-' 表示空值，允许用户接着输入关卡号。
+    if (props.draft && next === '-' && !textDraft.value.trim()) return
     textDraft.value = String(next ?? '')
   }
 )
@@ -42,6 +45,11 @@ function onNumberChange(next: string | number | null) {
   if (props.min !== undefined && num < props.min) return
   if (props.max !== undefined && num > props.max) return
   emit('change', num)
+}
+
+function updateStage(value: string) {
+  textDraft.value = value
+  if (props.draft) emit('change', value)
 }
 
 function commitText() {
@@ -93,13 +101,14 @@ function filterAutocomplete(input: string, option?: { value?: string; label?: st
     />
     <a-auto-complete
       v-else-if="autocompleteOptions"
-      v-model:value="textDraft"
+      :value="textDraft"
       size="large"
       :options="autocompleteOptions"
+      @update:value="updateStage"
       :disabled="readonly"
       :filter-option="filterAutocomplete"
-      @select="(val: unknown) => emit('change', String(val ?? ''))"
-      @blur="commitText"
+      @select="(val: unknown) => !draft && emit('change', String(val ?? ''))"
+      @blur="!draft && commitText()"
     />
     <a-input
       v-else

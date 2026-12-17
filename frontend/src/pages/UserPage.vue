@@ -77,7 +77,7 @@
       </TaskPipelineSection>
     </SectionCard>
 
-    <ScriptHooksBlock :panel="panel" />
+    <ScriptHooksBlock :panel="scriptHooksPanel" />
 
     <NotifyBlock :panel="panel" />
   </a-form>
@@ -94,14 +94,14 @@ import { providePanelContext } from '../shared/panelContext'
 import { useDepotState } from '../features/depot/useDepotState'
 import TaskPipelineSection from '../features/pipeline/TaskPipelineSection.vue'
 import { useInfrastructure } from '../features/pipeline/useInfrastructure'
-import { useMaaUserForm } from '../features/pipeline/useMaaUserForm'
+import { createScriptHooksPanel, useMaaUserForm } from '../features/pipeline/useMaaUserForm'
 import MaaStageConfig from '../features/stage/MaaStageConfig.vue'
 import { maxSeriesForServer } from '../features/stage/stage'
 import { useStageState } from '../features/stage/useStageState'
 
 const props = defineProps<{ panel: PluginPanelContext }>()
 
-const panel = usePanel(props.panel)
+const panel = usePanel(props.panel, { checkpoint: true })
 providePanelContext(panel)
 const { t } = useI18n()
 
@@ -149,6 +149,7 @@ const {
   eventDepotPlanEditor,
 } = useDepotState({ panel, disabled: loading, scriptId, userId, formData, handleFieldSave })
 
+const scriptHooksPanel = createScriptHooksPanel(panel)
 const scriptHooks = new Set([
   'if_script_before_task',
   'script_before_task',
@@ -156,6 +157,7 @@ const scriptHooks = new Set([
   'script_after_task',
 ])
 const changingServer = ref(false)
+panel.registerBeforeLeave?.(() => !changingServer.value)
 const accountPanel: PluginPanelContext = {
   ...panel,
   busy: computed(() => panel.busy.value || changingServer.value),
@@ -170,7 +172,7 @@ const accountPanel: PluginPanelContext = {
   async saveConfig(changes, phase) {
     const serverChange = changes.find(({ group, field }) => group === 'info' && field === 'server')
     // 下拉框会依次发送草稿和提交，确认前不改写已选服务器。
-    if (serverChange && phase === 'draft') return { ok: true }
+    if (serverChange && !panel.editPhase && phase === 'draft') return { ok: true }
     if (
       !serverChange ||
       isPlanMode.value ||
