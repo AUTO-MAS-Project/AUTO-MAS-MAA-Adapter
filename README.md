@@ -37,7 +37,7 @@
 ## 安装与发布
 
 发行包名为 **`auto-mas-maa-adapter`**，Python 导入名和插件 ID 为 **`maa_adapter`**。
-本版依赖 **`auto-mas-core==5.10.0b2.dev3`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
+当前开发版依赖 **`auto-mas-core==5.10.0b2.dev5`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
 插件从市场安装后，不需要单独安装 MAA 适配源码。
 
 PyPI Trusted Publishing、构建、打标签发布及市场安装验证见 [发布说明](docs/PUBLISHING.md)。
@@ -50,6 +50,8 @@ PyPI Trusted Publishing、构建、打标签发布及市场安装验证见 [发�
 源码工作区及 Runtime 源码目录发现本插件后，首次按随附插件声明启用；之后尊重插件中心的启用选择。
 在托管列表正常新建 MAA，使用原有的托管、账号、养成和计划界面。旧托管、账号与计划的 UID 和配置保持不变。
 不再提供“创建测试托管”的临时设置入口。
+
+使用 ModAVD 时，请选择支持原生 ModAVD 连接的 MAA，并确认 ModAVD 安装目录中包含 `extras/modavd_extras.dll`。
 
 ## 归属与运行
 
