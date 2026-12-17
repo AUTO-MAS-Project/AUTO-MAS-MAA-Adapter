@@ -35,6 +35,7 @@ class Plugin(ScriptAdapterPlugin):
     config_class = MaaPluginConfig
     script_type_key = "MAA"
     api_router = router
+    wants = ("obs.save_replay",)
     provides_services = {
         "arknights.stage_info": "stage_info",
         "arknights.stage_data": "stage_data",

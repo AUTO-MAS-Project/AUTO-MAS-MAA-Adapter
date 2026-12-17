@@ -4,7 +4,13 @@ from copy import deepcopy
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 
-from auto_mas_core import EmulatorEntry, EmulatorExpect, GameBinding, ScriptEntry
+from auto_mas_core import (
+    EmulatorEntry,
+    EmulatorExpect,
+    GameBinding,
+    Plugin,
+    ScriptEntry,
+)
 from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigGroup,
@@ -15,6 +21,7 @@ from auto_mas_core.host.config import (
     legacy,
     ref,
     ui,
+    ui_visibility,
     virtual_field,
 )
 from auto_mas_core.host.config_types import (
@@ -83,14 +90,76 @@ class MaaConfig(ScriptEntry):
     info: InfoFields = Field(default_factory=InfoFields)  # pyright: ignore[reportIncompatibleVariableOverride]
 
     class RunFields(ConfigGroup):
+        task_transition_method: Annotated[
+            Literal["NoAction", "ExitGame", "ExitEmulator"],
+            ui(span=8),
+            legacy(group="Run", name="TaskTransitionMethod"),
+        ] = Field(default_factory=lambda: "ExitEmulator", description="任务切换方式")
+
+        proxy_times_limit: Annotated[
+            int,
+            Field(ge=0, le=9999),
+            none_as(0),
+            ui(span=8),
+            legacy(group="Run", name="ProxyTimesLimit"),
+        ] = Field(default_factory=lambda: 0, description="代理次数限制")
+
+        hard_time_limit: Annotated[
+            int,
+            Field(ge=1, le=9999),
+            none_as(1),
+            ui(span=8),
+            legacy(group="Run", name="HardTimeLimit"),
+        ] = Field(
+            default_factory=lambda: 120,
+            description="单账号运行总时限（分钟），包含等待和全部重试",
+        )
+
         annihilation_time_limit: Annotated[
             int,
             Field(ge=1, le=9999),
             none_as(1),
+            ui(span=8),
             legacy(group="Run", name="AnnihilationTimeLimit"),
         ] = Field(
             default_factory=lambda: 40,
             description="剿灭时间限制（分钟）",
+        )
+
+        routine_time_limit: Annotated[
+            int,
+            Field(ge=1, le=9999),
+            none_as(1),
+            ui(span=8),
+            legacy(group="Run", name="RoutineTimeLimit"),
+        ] = Field(
+            default_factory=lambda: 10,
+            description="日常时间限制（分钟）",
+        )
+
+        run_times_limit: Annotated[
+            int,
+            Field(ge=1, le=9999),
+            none_as(1),
+            ui(span=8),
+            legacy(group="Run", name="RunTimesLimit"),
+        ] = Field(default_factory=lambda: 3, description="运行次数限制")
+
+        failure_replay_enabled: Annotated[bool, ui(span=8)] = Field(
+            default=False, description="OBS 失败回放"
+        )
+
+        if_check_game_update: Annotated[
+            bool, legacy(group="Run", name="IfCheckGameUpdate")
+        ] = Field(
+            default_factory=lambda: False, description="是否在启动 MAA 前检查游戏更新"
+        )
+
+        if_auto_install_game_apk: Annotated[
+            bool, legacy(group="Run", name="IfAutoInstallGameApk")
+        ] = Field(
+            default_factory=lambda: False,
+            description="是否允许自动下载并安装游戏安装包（仅官服）",
         )
 
         game_update_time_limit: Annotated[
@@ -103,59 +172,15 @@ class MaaConfig(ScriptEntry):
             description="游戏更新时间限制（分钟）",
         )
 
-        hard_time_limit: Annotated[
-            int,
-            Field(ge=1, le=9999),
-            none_as(1),
-            legacy(group="Run", name="HardTimeLimit"),
-        ] = Field(
-            default_factory=lambda: 120,
-            description="单账号运行总时限（分钟），包含等待和全部重试",
-        )
-
-        if_auto_install_game_apk: Annotated[
-            bool, legacy(group="Run", name="IfAutoInstallGameApk")
-        ] = Field(
-            default_factory=lambda: False,
-            description="是否允许自动下载并安装游戏安装包（仅官服）",
-        )
-
-        if_check_game_update: Annotated[
-            bool, legacy(group="Run", name="IfCheckGameUpdate")
-        ] = Field(
-            default_factory=lambda: False, description="是否在启动 MAA 前检查游戏更新"
-        )
-
-        proxy_times_limit: Annotated[
-            int,
-            Field(ge=0, le=9999),
-            none_as(0),
-            legacy(group="Run", name="ProxyTimesLimit"),
-        ] = Field(default_factory=lambda: 0, description="代理次数限制")
-
-        routine_time_limit: Annotated[
-            int,
-            Field(ge=1, le=9999),
-            none_as(1),
-            legacy(group="Run", name="RoutineTimeLimit"),
-        ] = Field(
-            default_factory=lambda: 10,
-            description="日常时间限制（分钟）",
-        )
-
-        run_times_limit: Annotated[
-            int,
-            Field(ge=1, le=9999),
-            none_as(1),
-            legacy(group="Run", name="RunTimesLimit"),
-        ] = Field(default_factory=lambda: 3, description="运行次数限制")
-
-        task_transition_method: Annotated[
-            Literal["NoAction", "ExitGame", "ExitEmulator"],
-            legacy(group="Run", name="TaskTransitionMethod"),
-        ] = Field(default_factory=lambda: "ExitEmulator", description="任务切换方式")
-
     run: RunFields = Field(default_factory=RunFields)
+
+    @ui_visibility("run.failure_replay_enabled")
+    def _failure_replay_visibility(self) -> UiVisibility:
+        return (
+            UiVisibility.SHOW
+            if Plugin.services.get("obs.save_replay") is not None
+            else UiVisibility.HIDE
+        )
 
     class UpdateFields(ConfigGroup):
         package_mode: Annotated[

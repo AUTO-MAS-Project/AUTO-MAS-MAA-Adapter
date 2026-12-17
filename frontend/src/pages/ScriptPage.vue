@@ -53,109 +53,7 @@
     <!-- 模拟器 / 游戏绑定 -->
     <GameBindingBlock :panel="panel" />
 
-    <!-- 运行配置 -->
-    <SectionCard variant="plain" :title="t('core.edit.runConfiguration')">
-      <ScriptHardTimeoutField
-        v-model:value="formData.run.hard_time_limit"
-        @update:value="panel.editPhase && saveField('run', 'hard_time_limit', $event ?? 120)"
-        @save="!panel.editPhase && saveField('run', 'hard_time_limit', formData.run.hard_time_limit)"
-      />
-      <a-row :gutter="24">
-        <a-col :span="12">
-          <a-form-item>
-            <template #label>
-              <FieldLabelWithHint :text="t('core.edit.accountSwitchingMethod')" variant="form" />
-            </template>
-            <a-select
-              v-model:value="formData.run.task_transition_method"
-              size="large"
-              :disabled="disabled"
-              @change="saveField('run', 'task_transition_method', $event)"
-            >
-              <a-select-option value="ExitEmulator">{{
-                t('core.edit.restartEmulator')
-              }}</a-select-option>
-              <a-select-option value="ExitGame">{{
-                t('core.edit.restartArknights')
-              }}</a-select-option>
-              <a-select-option value="NoAction">{{
-                t('core.edit.switchAccountDirectly')
-              }}</a-select-option>
-            </a-select>
-          </a-form-item>
-        </a-col>
-        <a-col :span="12">
-          <ScriptRunLimitField
-            v-model="formData.run.proxy_times_limit"
-            @update:model-value="panel.editPhase && saveField('run', 'proxy_times_limit', $event)"
-            kind="daily"
-            :label="t('core.edit.runsPerDayThis')"
-            :hint="t('core.edit.skipRunOnceThis')"
-            enhanced
-            @save="!panel.editPhase && saveField('run', 'proxy_times_limit', formData.run.proxy_times_limit)"
-          />
-        </a-col>
-      </a-row>
-      <a-row :gutter="24">
-        <a-col :span="8">
-          <a-form-item>
-            <template #label>
-              <FieldLabelWithHint
-                :text="t('core.edit.annihilationTimeoutMinutes')"
-                :hint="t('core.edit.treatAnnihilationRunAs')"
-                variant="form"
-              />
-            </template>
-            <a-input-number
-              v-model:value="formData.run.annihilation_time_limit"
-              @update:value="panel.editPhase && saveField('run', 'annihilation_time_limit', $event ?? 1)"
-              :min="1"
-              :max="9999"
-              size="large"
-              class="modern-number-input"
-              style="width: 100%"
-              :disabled="disabled"
-              @blur="
-                !panel.editPhase && saveField('run', 'annihilation_time_limit', formData.run.annihilation_time_limit)
-              "
-            />
-          </a-form-item>
-        </a-col>
-        <a-col :span="8">
-          <a-form-item>
-            <template #label>
-              <FieldLabelWithHint
-                :text="t('core.edit.dailyRunTimeoutMinutes')"
-                :hint="t('core.edit.treatDailyRunAs2')"
-                variant="form"
-              />
-            </template>
-            <a-input-number
-              v-model:value="formData.run.routine_time_limit"
-              @update:value="panel.editPhase && saveField('run', 'routine_time_limit', $event ?? 1)"
-              :min="1"
-              :max="9999"
-              size="large"
-              class="modern-number-input"
-              style="width: 100%"
-              :disabled="disabled"
-              @blur="!panel.editPhase && saveField('run', 'routine_time_limit', formData.run.routine_time_limit)"
-            />
-          </a-form-item>
-        </a-col>
-        <a-col :span="8">
-          <ScriptRunLimitField
-            v-model="formData.run.run_times_limit"
-            @update:model-value="panel.editPhase && saveField('run', 'run_times_limit', $event)"
-            kind="retry"
-            :label="t('core.edit.retryLimit')"
-            :hint="t('core.edit.ifRunStillUnfinished')"
-            enhanced
-            @save="!panel.editPhase && saveField('run', 'run_times_limit', formData.run.run_times_limit)"
-          />
-        </a-col>
-      </a-row>
-    </SectionCard>
+    <DeclarativeGroup :panel="runPanel" :groups="['run']" />
 
     <!-- 游戏更新 -->
     <SectionCard variant="plain" :title="t('core.edit.gameUpdate')">
@@ -266,12 +164,10 @@ import {
   MirrorCdkStatusHint,
   PathPickerField,
   ProgramUpdateSettings,
-  ScriptHardTimeoutField,
-  ScriptRunLimitField,
   SectionCard,
   UpdatePackageMode,
 } from '@auto-mas/ui'
-import { GameBindingBlock } from '@auto-mas/blocks'
+import { DeclarativeGroup, GameBindingBlock } from '@auto-mas/blocks'
 import { usePanel, type PluginPanelContext, type PluginPanelValue } from '@auto-mas/host'
 import { panelRequest } from '../shared/panelRequest'
 import { useI18n } from '../shared/i18n'
@@ -285,18 +181,26 @@ const { t } = useI18n()
 const pending = ref(0)
 const disabled = computed(() => panel.locked.value || panel.busy.value || pending.value > 0)
 
+// 游戏更新字段仍由下方的独立分组渲染。
+const gameUpdateFields = new Set(['if_check_game_update', 'if_auto_install_game_apk', 'game_update_time_limit'])
+const runPanel: PluginPanelContext = {
+  ...panel,
+  busy: disabled,
+  groups: computed(() =>
+    panel.groups.value.map(group =>
+      group.name === 'run'
+        ? { ...group, hints: group.hints.filter(hint => !gameUpdateFields.has(hint.field ?? '')) }
+        : group
+    )
+  ),
+}
+
 const formData = reactive({
   info: {
     name: '新 MAA 托管',
     path: '',
   },
   run: {
-    hard_time_limit: 120,
-    task_transition_method: 'ExitEmulator',
-    proxy_times_limit: 0,
-    annihilation_time_limit: 40,
-    routine_time_limit: 10,
-    run_times_limit: 3,
     if_check_game_update: false,
     if_auto_install_game_apk: false,
     game_update_time_limit: 60,
@@ -317,12 +221,6 @@ watch(
     const upd = latest.updates ?? {}
     formData.info.name = String(info.name ?? '')
     formData.info.path = info.path == null ? '' : String(info.path)
-    formData.run.hard_time_limit = Number(run.hard_time_limit ?? 120)
-    formData.run.task_transition_method = String(run.task_transition_method ?? 'ExitEmulator')
-    formData.run.proxy_times_limit = Number(run.proxy_times_limit ?? 0)
-    formData.run.annihilation_time_limit = Number(run.annihilation_time_limit ?? 40)
-    formData.run.routine_time_limit = Number(run.routine_time_limit ?? 10)
-    formData.run.run_times_limit = Number(run.run_times_limit ?? 3)
     formData.run.if_check_game_update = Boolean(run.if_check_game_update)
     formData.run.if_auto_install_game_apk = Boolean(run.if_auto_install_game_apk)
     formData.run.game_update_time_limit = Number(run.game_update_time_limit ?? 60)

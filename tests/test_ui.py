@@ -493,6 +493,31 @@ async def test_only_script_selects_an_emulator(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_replay_field_tracks_optional_service(monkeypatch):
+    """服务离线时隐藏开关，恢复时保留原托管的选择。"""
+    services = {}
+    monkeypatch.setattr(Plugin.services, "get", services.get)
+    script = MaaConfig.build()
+    await script.activate()
+
+    def visible():
+        return any(
+            hint["field"] == "failure_replay_enabled"
+            for hint in script._get_ui_hints()["run"]
+        )
+
+    assert not visible()
+    services["obs.save_replay"] = object()
+    assert visible()
+    script.run.failure_replay_enabled = True
+    await script.commit()
+    del services["obs.save_replay"]
+    assert not visible()
+    services["obs.save_replay"] = object()
+    assert visible() and script.run.failure_replay_enabled
+
+
+@pytest.mark.asyncio
 async def test_plugin_owns_non_base_ui_semantics():
     user = MaaUserConfig.build()
     await user.activate()
@@ -532,6 +557,10 @@ async def test_plugin_owns_non_base_ui_semantics():
         assert run["proxy_times_limit"]["valueLabels"]["0"]
         assert run["proxy_times_limit"]["unit"]
         assert run["hard_time_limit"]["label"]
+        for field in ("annihilation_time_limit", "routine_time_limit"):
+            assert run[field]["label"] and run[field]["unit"] and run[field]["tip"]
+        assert run["failure_replay_enabled"]["label"]
+        assert run["failure_replay_enabled"]["tip"]
         assert plugin["user"]["config"]["notify"]["if_send_statistic"]["label"]
         info = plugin["user"]["config"]["info"]
         assert info["remained_day"]["unit"]
