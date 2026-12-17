@@ -202,7 +202,6 @@ async def runtime(monkeypatch, isolated_app_paths, tmp_path, tmp_path_factory):
     background = BackgroundTaskRegistry()
     monkeypatch.setattr("app.core.BackgroundTaskManager", background)
     monkeypatch.setattr("app.task.prefetch.BackgroundTaskManager", background)
-    monkeypatch.setattr("app.task.history_core.BackgroundTaskManager", background)
     manager = _TaskManager()
     monkeypatch.setattr("app.core.task_manager.TaskManager", manager)
     manager.plugin_expander = lambda runtime, config, *, device=None: MaaManager(

@@ -37,7 +37,7 @@
 ## 安装与发布
 
 发行包名为 **`auto-mas-maa-adapter`**，Python 导入名和插件 ID 为 **`maa_adapter`**。
-当前开发版依赖 **`auto-mas-core==5.10.0b2.dev5`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
+当前开发版依赖 **`auto-mas-core==5.10.0b2.dev6`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
 插件从市场安装后，不需要单独安装 MAA 适配源码。
 
 PyPI Trusted Publishing、构建、打标签发布及市场安装验证见 [发布说明](docs/PUBLISHING.md)。
@@ -114,3 +114,9 @@ $env:AUTO_MAS_HOST_SOURCE = "D:/Dev/AUTO-MAS"
 
 浏览器通过 `frontend/e2e/run.mjs` 运行 `@plugins|@maa-plan-display|@maa-update`。
 进程、网络及设备边界采用隔离替身的检查不代表真实 MAA、游戏或模拟器验收。
+
+## OBS 失败回放
+
+安装「OBS 失败回放」插件，在工具箱中完成配置并开启回放。然后编辑需要录制的 MAA 托管，在「运行配置」中打开「OBS 失败回放」并保存。每个托管独立设置，默认关闭。未安装或停用插件时隐藏此项，重新启用插件后保留原设置。
+
+开启后，MAA 仅在账号最终失败时请求 `obs.save_replay`，将返回的视频与失败截图一同归档。服务不可用时照常保存历史。重试过程、手动停止和桌面分身不采集主桌面。

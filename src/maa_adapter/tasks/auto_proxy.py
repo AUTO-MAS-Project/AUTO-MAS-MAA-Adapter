@@ -24,12 +24,12 @@ import uuid
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import Literal, Protocol, cast
 
-from auto_mas_core import AutoProxyWorker, TaskMode
+from auto_mas_core import AutoProxyWorker, History, Plugin, TaskMode
 from auto_mas_core.devices.task import game_device_id
 from auto_mas_core.host.core import Config, Notify, Publisher
-from auto_mas_core.host.core_history import aggregate_data
+from auto_mas_core.host.core_history import HistorySaveError, aggregate_data
 from auto_mas_core.host.core_notify_task_content import (
     prepare_screenshot_images as prepare_screenshot_images,
 )
@@ -199,6 +199,35 @@ from maa_adapter.updates.software.service import (
 logger = get_logger("MAA")
 
 
+class _Replay(Protocol):
+    @property
+    def path(self) -> Path: ...
+
+    @property
+    def archive_mode(self) -> Literal["copy", "move"]: ...
+
+
+async def _failure_replay() -> HistoryAttachmentInput | None:
+    """在停止进程前取当前服务，故障只影响本次视频。"""
+    try:
+        save = Plugin.services.get("obs.save_replay")
+        if save is None:
+            return None
+        async with asyncio.timeout(120):
+            replay: _Replay | None = await save()
+        if replay is not None:
+            return HistoryAttachmentInput(
+                path=replay.path,
+                kind="video",
+                role="failure_replay",
+                display_name="失败回放",
+                archive_mode=replay.archive_mode,
+            )
+    except Exception as error:  # noqa: BLE001 - 可选插件的异常不能中断账号收尾
+        logger.warning(f"失败回放不可用，继续保存历史（{type(error).__name__}）")
+    return None
+
+
 class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
     """自动代理模式"""
 
@@ -226,8 +255,9 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         self.script_config = expander.script_config
         self.accounts = expander.script_config.users
         self.capture_adb = capture_adb
-        self.history = expander.history
         self.game_update_result = None
+        self._attempt_started = False
+        self._replay: asyncio.Task[HistoryAttachmentInput | None] | None = None
         self._failure_capture = FailureCapture(stopped=lambda: self.stopped_manually)
         self.cur_user_item = self.user_info
         self.cur_user_uid = uuid.UUID(self.user_info.info.user_id)
@@ -287,8 +317,8 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         self.maa_process_manager = ProcessManager()
         # 本轮打开的模拟器信息；收尾补截失败画面时取 adb 地址用
         self.emulator_info: DeviceInfo | None = None
-        # 失败尝试在关模拟器前补截的现场画面；收尾组装通知时消费
-        self._failure_shot: Path | None = None
+        # 每次尝试都有独立日志，重试不能覆盖前一次的失败画面。
+        self._failure_shots: dict[uuid.UUID, Path] = {}
         # 本账号的失败画面资源（标签+图片），manager 汇总「代理结果」时收集
         self.report_image_pairs: list[tuple[str, NotificationImage]] = []
         self.maa_log_monitor = LogMonitor(
@@ -428,6 +458,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             for i in range(self.script_config.run.run_times_limit):
                 if self.run_book[self.phase]:
                     break
+                self._attempt_started = False
                 if i:
                     # 仅同一模式的真实失败重登触发；正常切号继续沿用首次
                     # 成功时刻。必须先确认预下载停写，才能再次启动模拟器。
@@ -517,6 +548,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 await self.maa_process_manager.open_process(
                     self.maa_exe_path, env=await self._maa_process_env()
                 )
+                self._attempt_started = True
                 # 启动提示保持至 MAA 进程创建完成，再清空并由本次 MAA 日志接管显示。
                 await self.cur_user_log.set_state(content=[])
                 await self.script_info.set_log("")
@@ -558,6 +590,12 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     for task in failed_sanity:
                         self.task_dict[task] = False
 
+                should_retry = _should_retry_maa(
+                    self.cur_user_log.status,
+                    maa_log,
+                    managed=managed_tasks,
+                    pending_tasks=self.task_dict,
+                )
                 if self.cur_user_log.status == "Success!":
                     # 剩余任务成功不覆盖此前明确失败且没有重试的体力任务。
                     # 理智任务因倍率超出区服上限被跳过时，本轮只跑了唤醒和其他
@@ -590,12 +628,17 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                         f"{self.cur_user_log.status}\n正在中止相关程序"
                     )
 
-                    await self.maa_process_manager.kill()
-                    # 关模拟器之前把现场画面留下来：模拟器一关 adb 就补不到了。
-                    # 每次失败尝试都刷新，最后一次失败的画面才是最终现场。
-                    self._failure_shot = await self._take_failure_shot()
-                    await self._close_emulator()
-                    await process.kill_process(self.maa_exe_path)
+                    # 日常是最后一个阶段。仅在确认不再重试后、停止进程前保存回放。
+                    async with asyncio.TaskGroup() as tasks:
+                        if self.phase == "Routine" and (
+                            not should_retry
+                            or i + 1 == self.script_config.run.run_times_limit
+                        ):
+                            await self._request_replay(tasks)
+                        await self.maa_process_manager.kill()
+                        await self._save_failure_shot(self.cur_user_log)
+                        await self._close_emulator()
+                        await process.kill_process(self.maa_exe_path)
 
                     # 绿票商店每月顺手买一次，失败不重试也不惊动用户，月份没写回下次调度自会再来
                     if self.phase == "GreenTicketStore":
@@ -615,12 +658,7 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                     await self._finish_cultivate_round()
                 await self._sync_maa_config_updates()
 
-                if not _should_retry_maa(
-                    self.cur_user_log.status,
-                    maa_log,
-                    managed=managed_tasks,
-                    pending_tasks=self.task_dict,
-                ):
+                if not should_retry:
                     if self.cur_user_log.status != "Success!":
                         logger.warning(
                             f"账号 {self.cur_user_item.name} 的"
@@ -2230,9 +2268,13 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             logger.info(f"MAA 任务结果: {self.cur_user_log.status}, 日志锁已释放")
             self.wait_event.set()
 
-    async def _take_failure_shot(self) -> Path | None:
-        """通过失败截图会话复用或生成本次失败画面，避免重复采集。"""
-        return await self._failure_capture.run(self._capture_failure_shot)
+    async def _save_failure_shot(self, log: LogRecord) -> None:
+        """只为当前尝试补截，保留已拍到的现场。"""
+        if log.uid in self._failure_shots:
+            return
+        shot = await self._failure_capture.run(self._capture_failure_shot)
+        if shot is not None:
+            self._failure_shots[log.uid] = shot
 
     async def _capture_failure_shot(self) -> Path | None:
         """取一张失败现场画面：上游 debug/interface 图优先，adb 补截兜底。
@@ -2265,20 +2307,32 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             self._failure_capture.save, image, dir_name="maa-failure"
         )
 
+    async def _request_replay(self, tasks: asyncio.TaskGroup) -> None:
+        """只为实际启动的最终失败请求一次，异常中止由收尾补发。"""
+        if (
+            self._attempt_started
+            and self._replay is None
+            and self.script_config.run.failure_replay_enabled
+            and not self.stopped_manually
+            and self.cur_user_log.status != "Success!"
+        ):
+            self._replay = tasks.create_task(_failure_replay())
+            await asyncio.sleep(0)
+
     async def _business_final(self):
         """在运行前检查通过后汇总日志与账号结果，完成进程、模拟器、失败截图及通知相关收尾。"""
         if self.check_result != "Pass":
             logger.info(f"MAA 检查未通过，跳过任务收尾: {self.check_result}")
             return
 
-        self.history.begin_user_history_capture(
-            self.script_info,
-            self.cur_user_item,
-            failed=bool(self.cur_user_item.logs)
-            and not (self.run_book["Annihilation"] and self.run_book["Routine"])
-            and not self.stopped_manually,
-        )
+        async with asyncio.TaskGroup() as tasks:
+            if not (self.run_book["Annihilation"] and self.run_book["Routine"]):
+                await self._request_replay(tasks)
+            await self._finish_account(self._replay)
 
+    async def _finish_account(
+        self, capture: asyncio.Task[HistoryAttachmentInput | None] | None
+    ) -> None:
         started_at = time.monotonic()
 
         logger.info("MAA 收尾: 停止日志监控")
@@ -2306,11 +2360,9 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         # 补截必须赶在关模拟器之前
         if_success = self.run_book["Annihilation"] and self.run_book["Routine"]
 
-        # 失败画面：失败尝试路径已在关模拟器前留下的优先；否则现在取
-        # （如总时限中止，模拟器此时仍开着）。成功轮不取，手动停止只保留已有图。
-        failure_shot: Path | None = self._failure_shot
-        if not if_success and failure_shot is None and not self.stopped_manually:
-            failure_shot = await self._take_failure_shot()
+        # 总时限中止时可能还未截图。手动停止不补截，也不改动之前的截图。
+        if not if_success and current_log is not None and not self.stopped_manually:
+            await self._save_failure_shot(current_log)
 
         if self.script_config.run.task_transition_method == "ExitEmulator":
             logger.info("账号任务结束, 关闭模拟器")
@@ -2348,23 +2400,33 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 diagnostic = f"MAA 统计解析失败：{error}"
                 logger.opt(exception=True).warning(diagnostic)
                 await log_item.append_content(f"\n{diagnostic}\n")
-            history_records.append(
-                HistoryWrite(
-                    time=t.astimezone(_utils_constants.UTC4),
-                    username=self.cur_user_item.name,
-                    script_name=self.script_info.name,
-                    status="success"
-                    if log_item.status == "Success!"
-                    else "cancelled"
-                    if self.stopped_manually
-                    and log_item is self.cur_user_log
-                    and log_item.status == "任务被用户手动中止"
-                    else "error",
-                    message=log_item.status,
-                    logs="".join(log_item.content),
-                    data=data,
-                )
+            record = HistoryWrite(
+                time=t.astimezone(_utils_constants.UTC4),
+                username=self.cur_user_item.name,
+                script_name=self.script_info.name,
+                status="success"
+                if log_item.status == "Success!"
+                else "cancelled"
+                if self.stopped_manually
+                and log_item is self.cur_user_log
+                and log_item.status == "任务被用户手动中止"
+                else "error",
+                message=log_item.status,
+                logs="".join(log_item.content),
+                data=data,
             )
+            shot = self._failure_shots.get(log_item.uid)
+            if shot is not None and record.status == "error":
+                record.attachments.append(
+                    HistoryAttachmentInput(
+                        path=shot,
+                        kind="image",
+                        role="failure_screenshot",
+                        display_name="失败截图",
+                        archive_mode="copy",
+                    )
+                )
+            history_records.append(record)
 
         statistics: dict[str, object] = {
             key: value.value
@@ -2421,6 +2483,8 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         # 失败轮取到现场画面时同样发送——登录失败这类开局即败的轮次，用户
         # 只能靠图看到卡在哪，不能因为没跑过体力就把现场吞掉。
         images: list[NotificationImage] = []
+        # 账号通知仍只展示最近的失败画面。
+        failure_shot = next(reversed(self._failure_shots.values()), None)
         if not if_success and failure_shot is not None:
             try:
                 loaded = await prepare_screenshot_images(
@@ -2471,23 +2535,25 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
                 logger.warning(f"账号 {self.cur_user_uid} 的自动代理任务未完成")
             await self.cur_user_item.set_state(status="异常")
 
-        if failure_shot is not None and history_records:
-            # 原图还供上游诊断与问题包使用，归档只复制，不接管源文件。
-            history_records[-1].attachments.append(
-                HistoryAttachmentInput(
-                    path=failure_shot,
-                    kind="image",
-                    role="failure_screenshot",
-                    display_name="失败截图",
-                    archive_mode="copy",
+        if capture is not None and history_records:
+            # 回放被取消时仍要写历史。只等待任务结束，让收尾自身的取消正常传播。
+            if not capture.done():
+                await asyncio.wait((capture,))
+            attachment = None if capture.cancelled() else capture.result()
+            if attachment is not None and history_records[-1].status == "error":
+                history_records[-1].attachments.append(attachment)
+        for record in history_records:
+            try:
+                await History.record(record)
+            except HistorySaveError as error:
+                state = (
+                    "记录已保存，部分内容归档失败"
+                    if error.record_saved
+                    else "记录未保存"
                 )
-            )
-        await self.history.save_user_history(
-            history_records,
-            script=self.script_info,
-            user=self.cur_user_item,
-            log_warning=logger.opt(exception=True).warning,
-        )
+                logger.warning(f"历史{state}：{error}")
+            except Exception as error:  # noqa: BLE001 - 单条写入异常不能阻断后续记录和通知
+                logger.warning(f"历史保存失败：{error}")
 
         if self.run_book["Annihilation"] and self.run_book["Routine"]:
             await Notify.send_notice(
