@@ -14,7 +14,7 @@
 2. 使用个人 PyPI 账号登录并启用双重验证，在账户 **Publishing** 页面新增 pending publisher：
    - PyPI project name：`auto-mas-maa-adapter`
    - Owner：`AUTO-MAS-Project`
-   - Repository name：`AUTO-MAS-MAA-Adapter`
+   - Repository name：`auto-mas-plugin-script-maa`
    - Workflow name：`publish.yml`（文件名，不是工作流显示名称）
    - Environment name：`pypi`
 
