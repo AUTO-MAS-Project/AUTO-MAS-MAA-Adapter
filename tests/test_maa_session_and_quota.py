@@ -15,7 +15,8 @@ from maa_adapter.tasks import auto_proxy, manager, session
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "retry_status", ["success", "cancelled", "error", "launch_error"]
+    "retry_status",
+    ["success", "cancelled", "error", "launch_error", "stop_during_replay"],
 )
 async def test_retry_waits_for_fresh_logs(runtime, monkeypatch, retry_status):
     """上一轮监控停止前的晚到日志不得让尚无输出的重试被判失败。"""
@@ -28,6 +29,18 @@ async def test_retry_waits_for_fresh_logs(runtime, monkeypatch, retry_status):
         auto_proxy, "prepare_screenshot_images", AsyncMock(return_value=[])
     )
     replay = AsyncMock(return_value=None)
+    stop_during_replay = retry_status == "stop_during_replay"
+    if stop_during_replay:
+        # 等第二次失败截图采集完成后再停止，此时只剩回放还在等待。
+        ready_to_stop = asyncio.Event()
+        replay.side_effect = asyncio.Event().wait
+
+        async def kill_process(*args, **kwargs):
+            if replay.await_count:
+                ready_to_stop.set()
+            return True
+
+        monkeypatch.setattr(auto_proxy.process, "kill_process", kill_process)
     lookup = auto_proxy.Plugin.services.get
     monkeypatch.setattr(
         auto_proxy.Plugin.services,
@@ -95,15 +108,26 @@ async def test_retry_waits_for_fresh_logs(runtime, monkeypatch, retry_status):
                 if retry_status == "success"
                 else "未检测到任何模拟器"
             )
-            await monitors[0].callback([line], datetime.now().astimezone())
+            await monitors[0].callback(
+                ["理智: 5/180", line], datetime.now().astimezone()
+            )
+            if stop_during_replay:
+                await asyncio.wait_for(ready_to_stop.wait(), 5)
+                await asyncio.wait_for(execution.stop(), 5)
         await asyncio.wait_for(execution.accomplish.wait(), 5)
         if retry_status == "success":
             assert user.status == "完成"
         first, retry = [call.args[0] for call in runtime.record_history.await_args_list]
-        assert (first.status, retry.status) == ("error", retry_status)
+        expected = "error" if stop_during_replay else retry_status
+        assert (first.status, retry.status) == ("error", expected)
         assert [a.path for a in first.attachments] == [shots[0]]
-        if retry_status == "error":
+        if expected == "error":
             assert [a.path for a in retry.attachments] == [shots[1]]
+            assert (
+                "未检测到任何模拟器" in first.logs
+                and "未检测到任何模拟器" in retry.logs
+            )
+            assert retry.data["sanity"].value == 5
             replay.assert_awaited_once_with()
         else:
             assert not retry.attachments

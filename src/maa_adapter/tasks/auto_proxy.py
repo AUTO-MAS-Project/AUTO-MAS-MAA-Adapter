@@ -2536,7 +2536,10 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
             await self.cur_user_item.set_state(status="异常")
 
         if capture is not None and history_records:
-            attachment = await capture
+            # 回放被取消时仍要写历史。只等待任务结束，让收尾自身的取消正常传播。
+            if not capture.done():
+                await asyncio.wait((capture,))
+            attachment = None if capture.cancelled() else capture.result()
             if attachment is not None and history_records[-1].status == "error":
                 history_records[-1].attachments.append(attachment)
         for record in history_records:
