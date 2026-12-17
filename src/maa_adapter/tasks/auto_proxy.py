@@ -128,13 +128,9 @@ from maa_adapter.logs.parsing import (
 )
 from maa_adapter.logs.screenshot import capture_current_image, collect_maa_failure_image
 from maa_adapter.native.avd import (
-    MODAVD_EXTRAS_LIBRARY,
     build_maa_connect_settings,
-    ensure_mumu_shim,
-    maa_supports_native_modavd,
-    modavd_extras_library,
+    require_native_modavd,
     screencap_fallback_status,
-    use_native_modavd,
 )
 from maa_adapter.native.backup import (
     archive_mas_runtime_backup,
@@ -1787,12 +1783,8 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         # 生息演算、用户自定义任务等)不透传带回——用户自定义任务队列只在原生
         # 来源存在(MAS 零写入, 安装目录原生配置即现场)。
 
-    async def _resolve_avd_device(self) -> tuple[Path, int, str] | None:
-        """这次用的设备是 ModAVD 实例时返回 ``(根目录, 控制台端口, SDK 的 adb)``，否则 ``None``。
-
-        控制台端口和 adb 都问 modavd（``modavd list``；根目录可以设 ``portBase`` 换一段端口），假 MuMu
-        截图组件按控制台端口找共享内存。
-        """
+    async def _resolve_avd_device(self) -> tuple[Path, str] | None:
+        """返回当前 ModAVD 的安装根目录和专用 ADB 路径，其他模拟器返回 None。"""
         index = game_device_id(self.script_config, device=self.device)
         emulator = self.emulator
         if emulator is None:
@@ -1803,11 +1795,9 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         adb_info = await emulator.avd_adb_info(index)
         if adb_info is None:
             raise RuntimeError(f"设备 {index} 不是 ModAVD 实例")
-        return (
-            emulator.installation_root(index),
-            adb_info.ports.console,
-            adb_info.adb_exe,
-        )
+        root = emulator.installation_root(index)
+        require_native_modavd(self.maa_root_path, root)
+        return root, adb_info.adb_exe
 
     async def _maa_process_env(self) -> dict[str, str] | None:
         """MAA 进程的环境变量。ModAVD 实例上把它（连同 MaaCore 起的 adb）指到脚本专用的 adb
@@ -1821,12 +1811,9 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         self,
         gui_new_set: dict,
         emulator_info: DeviceInfo,
-        avd: tuple[Path, int, str] | None = None,
+        avd: tuple[Path, str] | None = None,
     ) -> None:
-        """两种覆写常规配置状态均需的启动、模拟器和账号设置，不改任务选择。
-
-        ``avd`` 是 :meth:`_resolve_avd_device` 的结果：ModAVD 实例的 ``(根目录, 控制台端口, SDK 的 adb)``。
-        """
+        """配置启动、模拟器和账号设置，保留用户的任务选择。"""
 
         current_gui = gui_new_set["Configurations"]["Default"]["Gui"]
 
@@ -1838,34 +1825,11 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         if emulator_info.adb_address != "Unknown":
             current_gui["ConnectSettings"]["Address"] = emulator_info.adb_address
 
-        # ModAVD 实例：MAA 支持原生 ModAVD 连接（v6.22.1-beta.1 起）且根目录带截图库时走原生
-        # 连接，否则走假 MuMu 截图通道（MuMu 12 预设 + 桥接 + 实例号 = 控制台端口）；
-        # 雷电 / MuMu 实例不经过这里。这些键和上面的地址一样，由原生配置快照在任务结束后还原。
         self._avd_screencap_guard = avd is not None
-        self._avd_native = False
         if avd is not None:
-            avd_root, avd_console, avd_adb = avd
-            native = use_native_modavd(self.maa_root_path, avd_root)
-            self._avd_native = native
-            if native:
-                logger.info(
-                    f"ModAVD 实例（控制台端口 {avd_console}）：MAA 截图走原生 ModAVD 连接"
-                )
-            else:
-                ensure_mumu_shim(avd_root)
-                logger.info(
-                    f"ModAVD 实例（控制台端口 {avd_console}）：MAA 截图走假 MuMu 通道"
-                    f"（原生连接要求 MAA 支持 ModAVD 连接配置："
-                    f"{maa_supports_native_modavd(self.maa_root_path)}，"
-                    f"根目录有 {MODAVD_EXTRAS_LIBRARY}："
-                    f"{modavd_extras_library(avd_root).is_file()}）"
-                )
+            avd_root, avd_adb = avd
             current_gui["ConnectSettings"] = build_maa_connect_settings(
-                avd_root,
-                avd_console,
-                current_gui.get("ConnectSettings"),
-                avd_adb,
-                native=native,
+                avd_root, current_gui.get("ConnectSettings"), avd_adb
             )
         else:
             # 先按所选实例解析安装，避免多安装管理器沿用上一次命中的 ADB。
@@ -2133,9 +2097,9 @@ class AutoProxyTask(MaaWorkerContext, AutoProxyWorker):
         if self.cur_user_config.info.if_quick_config:
             self._collect_cultivate_archive(log)
 
-        # ModAVD 实例上截图不许回落到普通 adb（约 250 ms，账号 09-26 定「不如不做」）
+        # ModAVD 使用普通 ADB 截图时延过高，按原有任务规则报告失败。
         avd_fallback = (
-            screencap_fallback_status(log, native=getattr(self, "_avd_native", False))
+            screencap_fallback_status(log)
             if getattr(self, "_avd_screencap_guard", False)
             else None
         )
