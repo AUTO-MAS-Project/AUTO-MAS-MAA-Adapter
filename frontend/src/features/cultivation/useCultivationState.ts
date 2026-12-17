@@ -20,7 +20,8 @@ export function useCultivationState(options: {
   scriptId: ComputedRef<string>
   userId: ComputedRef<string>
   formData: any
-  handleFieldSave: (key: string, value: any) => Promise<void>
+  handleFieldSave: (key: string, value: any) => Promise<boolean>
+  saveBinding: (account: string, uid: string) => Promise<boolean>
   reloadDepot: () => Promise<void>
 }) {
   const { panel, disabled, scriptId, userId, formData, handleFieldSave, reloadDepot } = options
@@ -73,22 +74,44 @@ export function useCultivationState(options: {
     }
   }
 
+  let previewVersion = 0
+  let changingBinding = false
   const loadCultivatePreview = async (targetsJson: string) => {
-    if (!scriptId.value || !userId.value) return
+    if (changingBinding || !scriptId.value || !userId.value) return
+    const version = ++previewVersion
     cultivatePreviewLoading.value = true
     cultivatePreviewError.value = ''
     try {
-      cultivatePreview.value = await panelRequest<CultivatePreviewOut>(
+      const result = await panelRequest<CultivatePreviewOut>(
         panel,
         'POST',
         '/maa/cultivate/preview',
         { scriptId: scriptId.value, userId: userId.value, targets: targetsJson }
       )
+      if (version === previewVersion) cultivatePreview.value = result
     } catch (e) {
-      cultivatePreviewError.value = e instanceof Error ? e.message : String(e)
+      if (version === previewVersion) {
+        cultivatePreviewError.value = e instanceof Error ? e.message : String(e)
+      }
     } finally {
-      cultivatePreviewLoading.value = false
+      if (version === previewVersion) cultivatePreviewLoading.value = false
     }
+  }
+
+  const changeBinding = async (account: string, uid: string) => {
+    if (changingBinding || disabled.value) return
+    // 换绑期间丢弃旧角色的迟到响应，等提交完成再用当前目标重算。
+    changingBinding = true
+    ++previewVersion
+    cultivatePreview.value = null
+    cultivatePreviewError.value = ''
+    cultivatePreviewLoading.value = false
+    try {
+      if (!(await options.saveBinding(account, uid))) return
+    } finally {
+      changingBinding = false
+    }
+    await loadCultivatePreview(String(formData.task.cultivate_targets || '[]'))
   }
 
   const importCultivateTargets = async (
@@ -170,6 +193,7 @@ export function useCultivationState(options: {
     cultivatePreviewLoading,
     cultivatePreviewError,
     loadCultivatePreview,
+    changeBinding,
     importCultivateTargets,
     prepareCopilotAnalysis,
   }

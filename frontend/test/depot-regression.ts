@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { computed, createRenderer, defineComponent, h, nextTick, ref } from "vue";
 import { createScriptHooksPanel, useMaaUserForm } from "../src/features/pipeline/useMaaUserForm";
 import { setCultivateManaged } from "../src/features/cultivation/cultivateManagement";
+import { useCultivationState } from "../src/features/cultivation/useCultivationState";
 import { useDepotState } from "../src/features/depot/useDepotState";
 
 const renderer = createRenderer<any, any>({
@@ -47,7 +48,7 @@ async function check(itemFails: boolean, inventoryFails: boolean) {
                     scriptId: computed(() => "script"),
                     userId: computed(() => "user"),
                     formData: {},
-                    handleFieldSave: async () => {},
+                    handleFieldSave: async () => true,
                     withEditors: false,
                 });
                 return () => h("div");
@@ -98,6 +99,9 @@ async function checkCheckpoint() {
             flush = guard;
         },
         async request(_method: string, path: string, body: { itemIds?: string[] }) {
+            if (path.endsWith("/candidates/batch") && body.itemIds?.includes("5")) {
+                return { ok: true, data: { code: 200, data: { "5": [{ value: "3-5" }] } } };
+            }
             if (path.endsWith("/candidates/batch") && body.itemIds?.includes("4")) {
                 await candidates;
                 return { ok: true, data: { code: 200, data: { "4": [{ value: "2-8" }] } } };
@@ -110,6 +114,7 @@ async function checkCheckpoint() {
         },
         async saveConfig(changes: any[], phase: string) {
             calls.push({ changes, phase });
+            if (panel.locked.value) return { ok: false, code: "read_only" };
             if (stale) {
                 values.value.task.depot_maintain_plans = JSON.stringify([row(1), row(2), row(3)]);
                 return { ok: false, code: "stale_config" };
@@ -205,10 +210,30 @@ async function checkCheckpoint() {
         release();
         assert.deepEqual((await saving)[0], { ...row(4), Stage: "2-8", DropCount: 99 });
         await changing;
+        // 空关卡已被接纳，候选返回时锁住账号。拒收不会更新宿主值或版本号。
+        current.DropId = "5";
+        const filling = depot.onItemChange(current);
+        await nextTick();
+        panel.locked.value = true;
+        assert.equal(await filling, false);
+        assert.equal(JSON.parse(calls.at(-1).changes[0].value)[0].Stage, "3-5");
+        panel.locked.value = false;
+        await nextTick();
+        assert.equal(depot.plans.value[0].Stage, "");
+        assert.equal(JSON.parse(values.value.task.depot_maintain_plans)[0].Stage, "");
+        const importing = depot.importPreset("all");
+        panel.locked.value = true;
+        const guard = flush();
+        await importing;
+        assert.equal(await guard, false);
+        panel.locked.value = false;
+        await nextTick();
+        assert.equal(depot.plans.value.length, 3);
+        assert.equal(await flush(), true);
         calls.length = 0;
-        await form.changeBinding("account", "uid");
+        assert.equal(await form.changeBinding("account", "uid"), true);
         assert.deepEqual(calls.shift(), {
-            phase: "draft",
+            phase: "commit",
             changes: [
                 { group: "task", field: "cultivate_skland_account", value: "account" },
                 { group: "task", field: "cultivate_skland_uid", value: "uid" },
@@ -227,3 +252,71 @@ async function checkCheckpoint() {
     }
 }
 await checkCheckpoint();
+
+// 换绑须先落盘，再用当前目标刷新；迟到的旧角色预览不能覆盖新结果。
+async function checkBindingPreview() {
+    const task = { cultivate_skland_account: "a", cultivate_skland_uid: "old", cultivate_targets: "[1]" };
+    const values = ref({ task });
+    let persisted = "old";
+    let reject = false;
+    let releaseCommit!: () => void;
+    let releaseOld!: () => void;
+    const commit = new Promise<void>(resolve => { releaseCommit = resolve; });
+    const oldPreview = new Promise<void>(resolve => { releaseOld = resolve; });
+    const requests: string[] = [];
+    const panel = {
+        values, target: { scriptId: "s", userId: "u" }, configRevision: ref(1),
+        locked: ref(false), busy: ref(false), editPhase: "draft", notify() {},
+        async saveConfig(changes: any[], phase: string) {
+            for (const { field, value } of changes) values.value.task[field] = value;
+            if (phase === "commit") {
+                await commit;
+                if (reject) return { ok: false, message: "rejected" };
+                persisted = values.value.task.cultivate_skland_uid;
+            }
+            return { ok: true };
+        },
+        async request(_method: string, path: string, body: { targets: string }) {
+            if (!path.endsWith("/preview")) return { ok: true, data: { data: [] } };
+            const role = persisted;
+            requests.push(role + ":" + body.targets);
+            if (role === "old") await oldPreview;
+            return { ok: true, data: { role } };
+        },
+    } as any;
+    let state!: ReturnType<typeof useCultivationState>;
+    const app = renderer.createApp(defineComponent({
+        setup() {
+            const form = useMaaUserForm(panel);
+            state = useCultivationState({
+                ...form, panel, disabled: form.loading, saveBinding: form.changeBinding, reloadDepot: async () => {},
+            });
+            return () => h("div");
+        },
+    }));
+    app.mount({});
+    try {
+        const old = state.loadCultivatePreview("[0]");
+        const switching = state.changeBinding("b", "new");
+        await state.loadCultivatePreview("[1]");
+        assert.deepEqual(requests, ["old:[0]"]);
+        releaseCommit();
+        await switching;
+        releaseOld();
+        await old;
+        assert.deepEqual(requests, ["old:[0]", "new:[1]"]);
+        assert.equal(state.cultivatePreview.value?.role, "new");
+        reject = true;
+        await state.changeBinding("c", "failed");
+        assert.equal(values.value.task.cultivate_skland_account, "b");
+        assert.equal(values.value.task.cultivate_skland_uid, "new");
+        assert.equal(values.value.task.cultivate_targets, "[1]");
+        assert.equal(requests.length, 2);
+        reject = false;
+        await state.changeBinding("", "");
+        assert.equal(requests.at(-1), ":[1]");
+    } finally {
+        app.unmount();
+    }
+}
+await checkBindingPreview();

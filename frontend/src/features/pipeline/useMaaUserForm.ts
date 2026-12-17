@@ -38,32 +38,49 @@ export function useMaaUserForm(panel: PluginPanelContext) {
     { immediate: true, deep: true }
   )
 
-  async function edit(changes: PluginPanelChange[]) {
-    if (!panel.editPhase) pending.value++
+  async function edit(
+    changes: PluginPanelChange[],
+    phase: 'draft' | 'commit' = panel.editPhase ?? 'commit'
+  ) {
+    if (phase === 'commit') pending.value++
     try {
-      const result = await panel.saveConfig(changes, panel.editPhase)
+      const result = await panel.saveConfig(changes, phase)
       if (!result.ok) throw new Error(result.message || '保存失败')
+      return true
     } catch (error) {
-      // 宿主拒绝过期写入时，让库存编辑器重新读取当前列表。
+      // 显示宿主仍保留的值；由持有独立行数据的编辑器同步其列表。
       for (const { group, field } of changes) {
         formData[group][field] = panel.values.value[group]?.[field]
       }
       panel.notify('error', error instanceof Error ? error.message : String(error))
+      return false
     } finally {
-      if (!panel.editPhase) pending.value--
+      if (phase === 'commit') pending.value--
     }
   }
 
   async function handleFieldSave(key: string, value: PluginPanelValue) {
     const [group, field] = key.split('.')
-    if (group && field) await edit([{ group, field, value }])
+    if (!group || !field) return false
+    return edit([{ group, field, value }])
   }
 
-  function changeBinding(account: string, uid: string) {
-    return edit([
+  async function changeBinding(account: string, uid: string) {
+    // 练度和材料预览只认已保存的角色，换绑和解绑都需先提交整页。
+    const changes = [
       { group: 'task', field: 'cultivate_skland_account', value: account },
       { group: 'task', field: 'cultivate_skland_uid', value: uid },
-    ])
+    ]
+    const previous = changes.map(change => ({ ...change, value: formData.task[change.field] }))
+    if (await edit(changes, 'commit')) return true
+    // 换绑失败只撤销这次选择，保留本页其他草稿和宿主已刷新回来的值。
+    if (
+      panel.editPhase &&
+      changes.every(({ field, value }) => panel.values.value.task?.[field] === value)
+    ) {
+      await edit(previous, 'draft')
+    }
+    return false
   }
 
   return { scriptId, userId, formData, loading, handleFieldSave, changeBinding }

@@ -10,7 +10,7 @@ export function useDepotState(options: {
   scriptId: ComputedRef<string>
   userId: ComputedRef<string>
   formData: any
-  handleFieldSave: (key: string, value: any) => Promise<void>
+  handleFieldSave: (key: string, value: any) => Promise<boolean>
   withEditors?: boolean
 }) {
   const {
@@ -102,7 +102,7 @@ export function useDepotState(options: {
     ? useDepotMaintainPlanEditor({
         draft: !!panel.editPhase,
         getSavedPlans: () => String(formData.task.depot_maintain_plans ?? '[]'),
-        savePlans: value => void handleFieldSave('task.depot_maintain_plans', value),
+        savePlans: value => handleFieldSave('task.depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
         getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
         isLoading: () => disabled.value,
@@ -113,7 +113,7 @@ export function useDepotState(options: {
     ? useDepotMaintainPlanEditor({
         draft: !!panel.editPhase,
         getSavedPlans: () => String(formData.task.event_depot_maintain_plans ?? '[]'),
-        savePlans: value => void handleFieldSave('task.event_depot_maintain_plans', value),
+        savePlans: value => handleFieldSave('task.event_depot_maintain_plans', value),
         loadStageCandidates: loadDepotStageCandidates,
         getBestStage: itemId => depotStageCandidates.value[itemId]?.[0]?.value,
         isLoading: () => disabled.value,
@@ -124,8 +124,11 @@ export function useDepotState(options: {
   if (panel.editPhase && withEditors) {
     panel.registerBeforeLeave?.(
       async () => {
-        await Promise.all([depotPlanEditor?.flushPendingEdits(), eventDepotPlanEditor?.flushPendingEdits()])
-        return true
+        const results = await Promise.all([
+          depotPlanEditor?.flushPendingEdits(),
+          eventDepotPlanEditor?.flushPendingEdits(),
+        ])
+        return !results.includes(false)
       },
       { checkpoint: true }
     )
