@@ -77,7 +77,7 @@
                 />
               </template>
               <a-select
-                :value="formData.task.annihilation_start_weekday || 'monday'"
+                :value="formData.task.annihilation_start_weekday || 'Monday'"
                 :options="annihilationWeekdayOptions"
                 :disabled="loading"
                 @change="emitSave('task.annihilation_start_weekday', $event)"
@@ -344,7 +344,7 @@ const handleAnnihilationToggle = (checked: boolean) => {
 const annihilationSummary = computed(() =>
   summarizeAnnihilation(
     formData.value.task.annihilation,
-    formData.value.task.annihilation_start_weekday || 'monday',
+    formData.value.task.annihilation_start_weekday || 'Monday',
     annihilationCompletedThisWeek.value
   )
 )

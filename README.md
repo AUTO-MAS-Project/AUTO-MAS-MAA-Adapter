@@ -1,14 +1,23 @@
 <!-- auto-mas:i18n
 {
   "display_name_i18n": {
+    "de_DE": "MAA-Adapter",
+    "sv_SE": "MAA-adapter",
+    "zh_TW": "MAA 專項",
     "zh_CN": "MAA 专项",
     "en": "MAA Adapter"
   },
   "description_i18n": {
+    "de_DE": "Spezialisierter Skriptadapter für MAA.",
+    "sv_SE": "Specialanpassad skriptadapter för MAA.",
+    "zh_TW": "MAA 專項適配外掛",
     "zh_CN": "MAA 专项适配插件",
     "en": "MAA specialized script adapter"
   },
   "tags_i18n": {
+    "de_DE": ["Skriptadapter", "Arknights"],
+    "sv_SE": ["Skriptadapter", "Arknights"],
+    "zh_TW": ["專項適配","明日方舟"],
     "zh_CN": [
       "专项适配",
       "明日方舟"
@@ -28,7 +37,7 @@
 ## 安装与发布
 
 发行包名为 **`auto-mas-maa-adapter`**，Python 导入名和插件 ID 为 **`maa_adapter`**。
-本版依赖 **`auto-mas-core==5.10.0b2.dev3`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
+当前开发版依赖 **`auto-mas-core==5.10.0b2.dev6`** 与 Python 3.12。AUTO-MAS 5.10.0-beta.1 可继续使用 0.1.8。
 插件从市场安装后，不需要单独安装 MAA 适配源码。
 
 PyPI Trusted Publishing、构建、打标签发布及市场安装验证见 [发布说明](docs/PUBLISHING.md)。
@@ -41,6 +50,8 @@ PyPI Trusted Publishing、构建、打标签发布及市场安装验证见 [发�
 源码工作区及 Runtime 源码目录发现本插件后，首次按随附插件声明启用；之后尊重插件中心的启用选择。
 在托管列表正常新建 MAA，使用原有的托管、账号、养成和计划界面。旧托管、账号与计划的 UID 和配置保持不变。
 不再提供“创建测试托管”的临时设置入口。
+
+使用 ModAVD 时，请选择支持原生 ModAVD 连接的 MAA，并确认 ModAVD 安装目录中包含 `extras/modavd_extras.dll`。
 
 ## 归属与运行
 
@@ -103,3 +114,9 @@ $env:AUTO_MAS_HOST_SOURCE = "D:/Dev/AUTO-MAS"
 
 浏览器通过 `frontend/e2e/run.mjs` 运行 `@plugins|@maa-plan-display|@maa-update`。
 进程、网络及设备边界采用隔离替身的检查不代表真实 MAA、游戏或模拟器验收。
+
+## OBS 失败回放
+
+安装「OBS 失败回放」插件，在工具箱中完成配置并开启回放。然后编辑需要录制的 MAA 托管，在「运行配置」中打开「OBS 失败回放」并保存。每个托管独立设置，默认关闭。未安装或停用插件时隐藏此项，重新启用插件后保留原设置。
+
+开启后，MAA 仅在账号最终失败时请求 `obs.save_replay`，将返回的视频与失败截图一同归档。服务不可用时照常保存历史。重试过程、手动停止和桌面分身不采集主桌面。

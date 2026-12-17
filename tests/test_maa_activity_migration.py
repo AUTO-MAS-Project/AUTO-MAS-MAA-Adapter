@@ -31,7 +31,14 @@ LEGACY = {
 @pytest_asyncio.fixture
 async def migration_host(monkeypatch):
     stage = importlib.import_module("maa_adapter.stages")
-    fetch = AsyncMock(return_value={"Activity": STAGES, "ActivityStatus": "ready"})
+
+    async def stage_info(kind, *, server):
+        # 与关卡服务一致：只有 Info 返回活动视图，其他类型返回选项列表。
+        if kind == "Info":
+            return {"Activity": STAGES, "ActivityStatus": "ready"}
+        return []
+
+    fetch = AsyncMock(side_effect=stage_info)
     monkeypatch.setattr(stage, "get_stage_info", fetch)
     config = AppConfig.__new__(AppConfig)
     config._script_config_handlers = {}
@@ -84,6 +91,54 @@ async def test_migration_keeps_the_existing_owned_cultivation_commit_guard(
     assert "owned" in {
         row["operator_id"] for row in json.loads(user.task.cultivate_targets)
     }
+    assert json.loads(user.task.event_depot_maintain_plans) == [
+        {"StageType": "material", "StageIndex": 1, "DropCount": 999}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_legacy_activity_save_without_fresh_stages_preserves_choice(
+    migration_host, monkeypatch
+):
+    stage = importlib.import_module("maa_adapter.stages")
+    fetch = AsyncMock(return_value={"Activity": STAGES, "ActivityStatus": "stale"})
+    monkeypatch.setattr(stage, "get_stage_info", fetch)
+    config, script, user = migration_host
+    await config.update_user(
+        str(script.uid),
+        str(user.uid),
+        {"Task": {"EventDepotMaintainPlans": json.dumps([LEGACY])}},
+    )
+    fetch.assert_awaited_once_with("Info", server=user.info.server)
+    assert json.loads(user.task.event_depot_maintain_plans) == [LEGACY]
+
+
+@pytest.mark.asyncio
+async def test_legacy_save_uses_real_stage_service_contract(
+    migration_host, monkeypatch
+):
+    from datetime import datetime, timezone
+
+    from maa_adapter.stages.service import MaaStageCache, MaaStageService
+
+    now = datetime.now(timezone.utc)
+    service = MaaStageService.__new__(MaaStageService)
+    service._now = lambda: now
+    service._read_cache = lambda: MaaStageCache(
+        content=json.dumps({"Official": {"sideStoryStage": {}}}),
+        etag="",
+        checked_at=now,
+    )
+    service._stage_refresh_failed_at = None
+    service.get_stage = AsyncMock(return_value={"Official": {"Info": STAGES}})
+    stage = importlib.import_module("maa_adapter.stages")
+    monkeypatch.setattr(stage, "get_stage_info", service.get_stage_info)
+    config, script, user = migration_host
+    await config.update_user(
+        str(script.uid),
+        str(user.uid),
+        {"Task": {"EventDepotMaintainPlans": json.dumps([LEGACY])}},
+    )
     assert json.loads(user.task.event_depot_maintain_plans) == [
         {"StageType": "material", "StageIndex": 1, "DropCount": 999}
     ]

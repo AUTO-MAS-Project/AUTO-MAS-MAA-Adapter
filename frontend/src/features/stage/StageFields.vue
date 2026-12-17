@@ -7,6 +7,7 @@ import { seriesOptions, stageCodes } from './stage'
 
 const props = defineProps<{
   values: Fields
+  draft: boolean
   options: Option[]
   readonly?: boolean
   maxSeries: number
@@ -45,6 +46,7 @@ const series = computed(() =>
         :label="t(field)"
         :value="values[field]"
         :autocomplete-options="options"
+        :draft="draft"
         :readonly="readonly"
         @change="$emit('change', field, String($event).trim() || '-')"
       />

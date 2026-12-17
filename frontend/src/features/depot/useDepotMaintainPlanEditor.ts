@@ -14,11 +14,12 @@ export type DepotMaintainPlanRow = DepotMaintainPlan & EventDepotMaintainPlan & 
 
 interface DepotMaintainPlanEditorOptions {
   getSavedPlans: () => string
-  savePlans: (value: string) => void
+  savePlans: (value: string) => Promise<boolean>
   loadStageCandidates: (itemId: string) => Promise<void>
   getBestStage: (itemId: string) => string | undefined
   isLoading: () => boolean
   eventMode?: boolean
+  draft?: boolean
 }
 
 const DEBOUNCE_FLUSH_MS = 500
@@ -27,7 +28,7 @@ const DEBOUNCE_FLUSH_MS = 500
 export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptions) {
   const plans = ref<DepotMaintainPlanRow[]>([])
   const selectedRowKeys = ref<number[]>([])
-  const pendingEdits = new Set<Promise<void>>()
+  const pendingEdits = new Set<Promise<boolean | void>>()
   const rowEditVersions = new WeakMap<DepotMaintainPlanRow, number>()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let lastEmitted: string | null = null
@@ -35,55 +36,54 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
   let disposed = false
   let editGeneration = 0
 
-  watch(
-    options.getSavedPlans,
-    value => {
-      // 自身保存的回声不重建条目，保留输入、选中状态和打开的下拉。
-      if (value === lastEmitted) {
-        lastEmitted = null
-        return
-      }
+  const syncPlans = (value: string) => {
+    // 自身保存的回声不重建条目，保留输入、选中状态和打开的下拉。
+    if (value === lastEmitted) {
       lastEmitted = null
-      // 配置恢复等外部更新使旧操作失效；自身失败回读的草稿保护由页面处理。
-      editGeneration++
-      if (saveTimer !== undefined) {
-        clearTimeout(saveTimer)
-        saveTimer = undefined
-      }
-      selectedRowKeys.value = []
-      try {
-        const parsed: unknown = JSON.parse(value || '[]')
-        plans.value = options.eventMode
-          ? parseEventDepotPlans(parsed).map(plan => ({
-              key: nextKey++,
-              Stage: '',
-              DropId: '',
-              ...plan,
-            }))
-          : Array.isArray(parsed)
-            ? parsed
-                .filter((plan: unknown): plan is DepotMaintainPlan => {
-                  if (!plan || typeof plan !== 'object') return false
-                  const row = plan as Partial<DepotMaintainPlan>
-                  return (
-                    typeof row.Stage === 'string' &&
-                    typeof row.DropId === 'string' &&
-                    typeof row.DropCount === 'number'
-                  )
-                })
-                .map(plan => ({ key: nextKey++, ...plan }))
-            : []
-      } catch {
-        plans.value = []
-      }
-      for (const itemId of new Set(plans.value.map(plan => plan.DropId).filter(Boolean))) {
-        void options.loadStageCandidates(itemId)
-      }
-    },
-    { immediate: true }
-  )
+      return
+    }
+    lastEmitted = null
+    // 配置恢复或编辑被拒后，从宿主草稿重建，之前的候选请求随之失效。
+    editGeneration++
+    if (saveTimer !== undefined) {
+      clearTimeout(saveTimer)
+      saveTimer = undefined
+    }
+    selectedRowKeys.value = []
+    try {
+      const parsed: unknown = JSON.parse(value || '[]')
+      plans.value = options.eventMode
+        ? parseEventDepotPlans(parsed).map(plan => ({
+            key: nextKey++,
+            Stage: '',
+            DropId: '',
+            ...plan,
+          }))
+        : Array.isArray(parsed)
+          ? parsed
+              .filter((plan: unknown): plan is DepotMaintainPlan => {
+                if (!plan || typeof plan !== 'object') return false
+                const row = plan as Partial<DepotMaintainPlan>
+                return (
+                  typeof row.Stage === 'string' &&
+                  typeof row.DropId === 'string' &&
+                  typeof row.DropCount === 'number'
+                )
+              })
+              .map(plan => ({ key: nextKey++, ...plan }))
+          : []
+    } catch {
+      plans.value = []
+    }
+    const itemIds = new Set(plans.value.map(plan => plan.DropId).filter(Boolean))
+    // 卸载时宿主会中止预取。手动选择和导入的请求仍由各自的调用方处理。
+    void Promise.all([...itemIds].map(id => options.loadStageCandidates(id))).catch(error => {
+      if (!disposed) console.error('[MAA] 无法预加载库存计划关卡', error)
+    })
+  }
+  watch(options.getSavedPlans, syncPlans, { immediate: true })
 
-  const savePlans = () => {
+  const savePlans = async () => {
     if (saveTimer !== undefined) {
       clearTimeout(saveTimer)
       saveTimer = undefined
@@ -95,18 +95,22 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
         return eventPlan
       })
     )
-    if (next === options.getSavedPlans()) return
+    if (next === options.getSavedPlans()) return true
     lastEmitted = next
-    options.savePlans(next)
+    const accepted = await options.savePlans(next)
+    // 加锁拒收时宿主值不会变化，watch 不会触发。只回滚仍是当前的那次编辑。
+    if (!accepted && !disposed && lastEmitted === next) syncPlans(options.getSavedPlans())
+    return accepted
   }
 
   const queueSave = () => {
+    if (options.draft) return savePlans()
     if (saveTimer !== undefined) clearTimeout(saveTimer)
     saveTimer = setTimeout(savePlans, DEBOUNCE_FLUSH_MS)
   }
 
-  const trackPendingEdit = (edit: () => Promise<void>) => {
-    const pending: Promise<void> = edit().finally(() => pendingEdits.delete(pending))
+  const trackPendingEdit = (edit: () => Promise<boolean | void>) => {
+    const pending = edit().finally(() => pendingEdits.delete(pending))
     pendingEdits.add(pending)
     return pending
   }
@@ -118,7 +122,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
       rowEditVersions.set(record, version)
       // 换物品时旧关卡无效，先清空；候选返回后仅为未被再次编辑的条目选关。
       record.Stage = ''
-      savePlans()
+      if (!(await savePlans())) return false
       if (!itemId) return
       await options.loadStageCandidates(itemId)
       if (
@@ -132,7 +136,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
         const best = options.getBestStage(itemId)
         if (best) record.Stage = best
       }
-      savePlans()
+      return savePlans()
     })
 
   const onStageChange = (record: DepotMaintainPlanRow) => {
@@ -158,7 +162,7 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
       }
       // 合并到当前列表，候选等待期间的新编辑和删除不会被旧快照覆盖。
       plans.value.push(...imported)
-      savePlans()
+      return savePlans()
     })
 
   const moveRow = (index: number, offset: number) => {
@@ -226,8 +230,10 @@ export function useDepotMaintainPlanEditor(options: DepotMaintainPlanEditorOptio
   }
 
   const flushPendingEdits = async () => {
-    while (pendingEdits.size > 0) await Promise.all([...pendingEdits])
-    if (saveTimer !== undefined) savePlans()
+    while (pendingEdits.size > 0) {
+      if ((await Promise.all([...pendingEdits])).includes(false)) return false
+    }
+    return saveTimer === undefined || savePlans()
   }
 
   const hasPendingEdits = () => saveTimer !== undefined || pendingEdits.size > 0

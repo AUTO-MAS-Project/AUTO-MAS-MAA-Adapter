@@ -163,17 +163,18 @@ async def test_auto_proxy_requires_host_emulator(runtime):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "outcome, check_game_update, transition",
+    "outcome, check_game_update, transition, failure_replay_enabled",
     [
-        ("success", False, "ExitEmulator"),
-        ("error", False, "ExitEmulator"),
-        ("cancelled", False, "ExitEmulator"),
-        ("success", True, "NoAction"),
-        ("success", True, "ExitGame"),
+        ("success", False, "ExitEmulator", True),
+        ("error", False, "ExitEmulator", True),
+        ("error", False, "ExitEmulator", False),
+        ("cancelled", False, "ExitEmulator", True),
+        ("success", True, "NoAction", True),
+        ("success", True, "ExitGame", True),
     ],
 )
 async def test_auto_proxy_through_real_dispatch(
-    runtime, monkeypatch, outcome, check_game_update, transition
+    runtime, monkeypatch, outcome, check_game_update, transition, failure_replay_enabled
 ):
     """使用受控日志驱动自动代理成功、异常或取消结果，验证真实调度及原生配置恢复。"""
     from app.core import Publisher
@@ -184,9 +185,36 @@ async def test_auto_proxy_through_real_dispatch(
     import maa_adapter.tasks.auto_proxy as auto_module
     import maa_adapter.tasks.manager as manager_module
 
+    replay = AsyncMock(
+        return_value=SimpleNamespace(
+            path=runtime.install / "example.mp4", archive_mode="copy"
+        )
+    )
+    lookup = auto_module.Plugin.services.get
+    monkeypatch.setattr(
+        auto_module.Plugin.services,
+        "get",
+        lambda name, *args: (
+            replay if name == "obs.save_replay" else lookup(name, *args)
+        ),
+    )
+
+    screenshot = runtime.install / "failure.png"
+    if outcome == "error":
+        monkeypatch.setattr(
+            auto_module.AutoProxyTask,
+            "_capture_failure_shot",
+            AsyncMock(return_value=screenshot),
+        )
+        monkeypatch.setattr(
+            auto_module, "prepare_screenshot_images", AsyncMock(return_value=[])
+        )
+
     startup_logs = []
     maa_start_logs = []
     monitor_ready_logs = []
+    assert runtime.script.run.failure_replay_enabled is False
+    runtime.script.run.failure_replay_enabled = failure_replay_enabled
     runtime.script.run.if_check_game_update = check_game_update
     runtime.script.run.task_transition_method = transition
     count = 1
@@ -238,7 +266,15 @@ async def test_auto_proxy_through_real_dispatch(
 
     runtime.emulator.open.side_effect = open_emulator
 
+    replay_at_stop = []
+
     class Process(runtime.process):
+        async def kill(self):
+            # set_maa 在启动前也会清理残留进程，只检查本次启动后的停止。
+            if runtime.started.is_set():
+                replay_at_stop.append(replay.await_count)
+            await super().kill()
+
         async def open_process(self, executable, *args, **kwargs):
             """记录 MAA 启动入口的正文，确认模拟器提示保留到真正启动 MAA。"""
             maa_start_logs.append(runtime.manager.get_runtime_snapshot().tasks[0].log)
@@ -313,6 +349,28 @@ async def test_auto_proxy_through_real_dispatch(
     assert not runtime.user.is_locked
     assert runtime.user.data.proxy_times == (1 if outcome == "success" else 0)
     assert runtime.record_history.await_count == count
+    if outcome == "error":
+        image, *videos = runtime.record_history.await_args.args[0].attachments
+        assert (image.role, image.path, image.archive_mode) == (
+            "failure_screenshot",
+            screenshot,
+            "copy",
+        )
+        if failure_replay_enabled:
+            replay.assert_awaited_once_with()
+            assert replay_at_stop[0] == 1
+            (video,) = videos
+            assert (video.kind, video.role, video.path, video.archive_mode) == (
+                "video",
+                "failure_replay",
+                replay.return_value.path,
+                "copy",
+            )
+        else:
+            replay.assert_not_awaited()
+            assert not videos
+    else:
+        replay.assert_not_awaited()
     assert all(
         call.args[0].status == outcome
         for call in runtime.record_history.await_args_list
@@ -357,3 +415,19 @@ async def test_migrated_maa_keeps_native_notification_policy(runtime):
     runtime.user.notify.enabled = False
     await runtime.user.commit()
     assert notify.user_statistic_targets(runtime.user) == []
+
+
+@pytest.mark.asyncio
+async def test_optional_replay_faults_do_not_replace_task_result(monkeypatch):
+    import maa_adapter.tasks.auto_proxy as auto
+
+    monkeypatch.setattr(auto.Plugin.services, "get", lambda name: None)
+    assert await auto._failure_replay() is None
+    save = AsyncMock(
+        side_effect=[TimeoutError(), RuntimeError("disabled"), asyncio.CancelledError()]
+    )
+    monkeypatch.setattr(auto.Plugin.services, "get", lambda name: save)
+    assert await auto._failure_replay() is None
+    assert await auto._failure_replay() is None
+    with pytest.raises(asyncio.CancelledError):
+        await auto._failure_replay()

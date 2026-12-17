@@ -29,7 +29,7 @@ export const getDefaultMAAUserData = () => ({
   task: {
     if_start_up: true,
     annihilation: 'Annihilation',
-    annihilation_start_weekday: 'monday',
+    annihilation_start_weekday: 'Monday',
     infrast_mode: 'Normal',
     infrast_name: '',
     if_infrast: true,

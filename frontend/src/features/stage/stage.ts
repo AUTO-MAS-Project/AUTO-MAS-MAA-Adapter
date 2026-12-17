@@ -31,7 +31,10 @@ export function seriesOptions(max: number, auto: string, unchanged: string) {
 
 export function labelWeekday(day: string, locale: string) {
   const date = new Date(Date.UTC(2026, 0, 5 + weekdays.indexOf(day)))
-  return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(date)
+  return new Intl.DateTimeFormat(locale.replace('_', '-'), {
+    weekday: 'long',
+    timeZone: 'UTC',
+  }).format(date)
 }
 
 export function useStageOptions(

@@ -308,6 +308,60 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, isolated_app_paths):
 
 
 @pytest.mark.asyncio
+async def test_binding_checkpoint_precedes_owned_operator_sync(
+    monkeypatch, isolated_app_paths
+):
+    from unittest.mock import AsyncMock
+
+    from maa_adapter.config import user_update
+    from maa_adapter.cultivate import editor
+
+    scripts = ConfigCollection.build([MaaConfig])
+    await scripts.activate()
+    monkeypatch.setattr(Config, "ScriptConfig", scripts)
+    monkeypatch.setitem(config_manager._collections, "ScriptConfig", scripts)
+    script_uid = scripts.add(MaaConfig)
+    await scripts.commit()
+    users = scripts[script_uid].users
+    user_uid = users.add(MaaUserConfig)
+    await users.commit()
+    user = users[user_uid]
+    ids = str(script_uid), str(user_uid)
+    binding = {"cultivate_skland_account": "account", "cultivate_skland_uid": "role"}
+
+    async def load_progress(*args, **kwargs):
+        assert not config_manager.in_transaction
+        assert user.info.name == "已换绑"
+        assert user.task.cultivate_skland_account == "account"
+        assert user.task.cultivate_skland_uid == "role"
+        return ({"owned": object()},)
+
+    sync = AsyncMock(side_effect=load_progress)
+    monkeypatch.setattr(editor, "get_cultivate_skland_progression", sync)
+    monkeypatch.setattr(
+        user_update.depot_cultivate_service,
+        "operator_catalog",
+        AsyncMock(return_value=[]),
+    )
+    with pytest.raises(ValueError, match="先保存森空岛绑定"):
+        await Config.update_user(
+            *ids,
+            {
+                "info": {"name": "未提交"},
+                "task": {**binding, "cultivate_all_owned": True},
+            },
+        )
+    sync.assert_not_awaited()
+    assert user.info.name != "未提交"
+    assert user.task.cultivate_skland_uid == ""
+    await Config.update_user(*ids, {"info": {"name": "已换绑"}, "task": binding})
+    sync.assert_not_awaited()
+    await Config.update_user(*ids, {"task": {"cultivate_all_owned": True}})
+    sync.assert_awaited_once_with(*ids, force=True)
+    assert user.task.cultivate_all_owned
+
+
+@pytest.mark.asyncio
 async def test_shared_config_backup_preserves_original_and_respects_script_lock(
     monkeypatch, isolated_app_paths
 ):
@@ -439,6 +493,31 @@ async def test_only_script_selects_an_emulator(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_replay_field_tracks_optional_service(monkeypatch):
+    """服务离线时隐藏开关，恢复时保留原托管的选择。"""
+    services = {}
+    monkeypatch.setattr(Plugin.services, "get", services.get)
+    script = MaaConfig.build()
+    await script.activate()
+
+    def visible():
+        return any(
+            hint["field"] == "failure_replay_enabled"
+            for hint in script._get_ui_hints()["run"]
+        )
+
+    assert not visible()
+    services["obs.save_replay"] = object()
+    assert visible()
+    script.run.failure_replay_enabled = True
+    await script.commit()
+    del services["obs.save_replay"]
+    assert not visible()
+    services["obs.save_replay"] = object()
+    assert visible() and script.run.failure_replay_enabled
+
+
+@pytest.mark.asyncio
 async def test_plugin_owns_non_base_ui_semantics():
     user = MaaUserConfig.build()
     await user.activate()
@@ -478,6 +557,10 @@ async def test_plugin_owns_non_base_ui_semantics():
         assert run["proxy_times_limit"]["valueLabels"]["0"]
         assert run["proxy_times_limit"]["unit"]
         assert run["hard_time_limit"]["label"]
+        for field in ("annihilation_time_limit", "routine_time_limit"):
+            assert run[field]["label"] and run[field]["unit"] and run[field]["tip"]
+        assert run["failure_replay_enabled"]["label"]
+        assert run["failure_replay_enabled"]["tip"]
         assert plugin["user"]["config"]["notify"]["if_send_statistic"]["label"]
         info = plugin["user"]["config"]["info"]
         assert info["remained_day"]["unit"]
