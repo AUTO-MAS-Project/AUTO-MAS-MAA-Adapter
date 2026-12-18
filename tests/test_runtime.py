@@ -1,6 +1,7 @@
 """真实配置、运行树和调度入口；仅替换 MAA 进程与模拟器边界。"""
 
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -70,6 +71,82 @@ async def test_session_uses_real_dispatch_and_preserves_native_config(
         name: (runtime.install / "config" / name).read_bytes()
         for name in runtime.original
     } == runtime.original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("account_lease", [False, True], ids=["main", "clone-snapshot"])
+@pytest.mark.parametrize(
+    ("source", "archive"),
+    [
+        ("shared", "missing"),
+        ("shared", "file"),
+        ("shared", "directory"),
+        ("native", "missing"),
+    ],
+)
+async def test_auto_proxy_checks_shared_source_on_selected_account(
+    runtime, monkeypatch, account_lease, source, archive
+):
+    """主桌面与分身形状的账号租约同样验来源；缺共享存档时不进入更新或代理。"""
+    from auto_mas_core import UserExpander
+
+    from maa_adapter.tasks.manager import MaaManager
+
+    runtime.user.info.mode = source
+    await runtime.user.commit()
+    shared = Path.cwd() / "data" / str(runtime.sid) / "Default" / "ConfigFile"
+    if archive == "directory":
+        shared.mkdir(parents=True)
+    elif archive == "file":
+        shared.parent.mkdir(parents=True)
+        shared.touch()
+    seen = []
+
+    @asynccontextmanager
+    async def account_scope(user):
+        seen.append(user.info.user_id)
+        assert user.info.user_id == str(runtime.user_id)
+        yield runtime.user
+
+    if account_lease:
+        construct = runtime.manager.plugin_expander
+
+        def construct_with_lease(*args, **kwargs):
+            expander = construct(*args, **kwargs)
+            expander.account_scope = account_scope
+            return expander
+
+        monkeypatch.setattr(runtime.manager, "plugin_expander", construct_with_lease)
+    game_update = AsyncMock()
+    software_update = AsyncMock()
+    monkeypatch.setattr(MaaManager, "update_game_before_run", game_update)
+    monkeypatch.setattr(MaaManager, "_prepare_software_update_once", software_update)
+
+    async def run_worker(child):
+        assert runtime.user.is_locked
+        await child.user_info.set_state(status="完成")
+
+    run = AsyncMock(side_effect=run_worker)
+    monkeypatch.setattr(UserExpander, "spawn", run)
+    execution = await dispatch(runtime, TaskMode.AUTO_PROXY)
+    await asyncio.wait_for(execution.accomplish.wait(), timeout=10)
+    user = execution.task_info.script_list[0].user_list[0]
+
+    if source == "shared" and archive != "directory":
+        assert user.status == "异常"
+        assert (
+            list(user.logs.values())[-1].status == "未完成 MAA 全局设置, 请先设置 MAA！"
+        )
+        game_update.assert_not_awaited()
+        software_update.assert_not_awaited()
+        run.assert_not_awaited()
+    else:
+        assert user.status == "完成"
+        game_update.assert_awaited_once()
+        software_update.assert_awaited_once()
+        run.assert_awaited_once()
+    assert seen == ([str(runtime.user_id)] if account_lease else [])
+    assert not runtime.user.is_locked
 
 
 @pytest.mark.asyncio

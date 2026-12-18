@@ -52,10 +52,7 @@ from auto_mas_core.host.models_schema import WSTaskNoticeData
 from auto_mas_core.host.task_emulator_core import close_emulator
 from auto_mas_core.host.task_game_update import EmulatorGameUpdateTask
 from auto_mas_core.host.task_maintenance import get_user_maintenance
-from auto_mas_core.host.task_proxy_helpers import (
-    CONFIG_BASE_SHARED,
-    read_config_base,
-)
+from auto_mas_core.host.task_proxy_helpers import CONFIG_BASE_SHARED
 from auto_mas_core.host.utils import constants as _utils_constants
 from auto_mas_core.host.utils import fluxdown_cli as _utils_fluxdown_cli
 from auto_mas_core.host.utils import game_update as _utils_game_update
@@ -331,32 +328,7 @@ class MaaManager(UserExpander[MaaConfig]):
                 return "MAA.exe文件不存在, 请检查MAA路径设置！"
         if not (root_path / "config/gui.new.json").exists():
             return "MAA配置文件不存在, 请检查MAA路径设置或先启动MAA完成配置文件生成！"
-        # 托管级存档仅在确实有用户选择共享来源时需要；独立来源使用各自的
-        # 用户目录，原生来源则直接使用 MAA 安装目录的原生配置。
-        if (
-            self.execution_mode != "ScriptConfig"
-            and self._has_script_config_user()
-            and not (
-                Path.cwd()
-                / f"data/{self.script_info.info.script_id}/Default/ConfigFile"
-            ).exists()
-        ):
-            return "未完成 MAA 全局设置, 请先设置 MAA！"
         return "Pass"
-
-    def _has_script_config_user(self) -> bool:
-        """参与运行的账号中是否有使用共享配置的账号。
-
-        check() 先于 prepare() 执行，此时 self.user_config 尚未加载、user_list
-        还是占位项；直接读脚本配置持久化的 UserData，按参与运行的账号（启用、
-        剩余天数非 0、命中目标账号）判定。
-        """
-
-        return any(
-            read_config_base(config, CONFIG_BASE_SHARED) == CONFIG_BASE_SHARED
-            for uid, config in self.script_config.users.items()
-            if self.is_user_selected(uid) and self.can_run_user(config)
-        )
 
     async def prepare(self):
         """运行前准备"""
@@ -602,6 +574,18 @@ class MaaManager(UserExpander[MaaConfig]):
             window = await self._maintenance_window(child.user_config)
             if window is not None:
                 await self._skip_maintenance(child.user_info, window)
+                return
+            # 分身此时才拿到宿主提供的账号快照。按已锁定账号的实际来源检查，
+            # 不在托管预检扫描用户集合，也不让缺少共享配置时退回 MAA 原生配置。
+            if (
+                child.config_base == CONFIG_BASE_SHARED
+                and not child.update_config_dir.is_dir()
+            ):
+                await self.record_user_state(
+                    child.user_info,
+                    status="异常",
+                    reason="未完成 MAA 全局设置, 请先设置 MAA！",
+                )
                 return
             # L3 已持有账号锁；按账号服务器的游戏日重置，手动运行不受队列上限约束。
             config = child.user_config
