@@ -841,7 +841,9 @@ def _overlay_value(key: str, value) -> str:
         "infrast_mode": _INFRAST_MODE_LABELS,
     }.get(key)
     if enum is not None:
-        lookup = str(value).lower() if key == "annihilation_start_weekday" else str(value)
+        lookup = (
+            str(value).lower() if key == "annihilation_start_weekday" else str(value)
+        )
         text = enum.get(lookup, str(value))
     elif key == "stage_mode":
         text = "固定" if str(value) == "Fixed" else "计划表"
